@@ -90,3 +90,9 @@ table.cmp th:nth-child(2),table.cmp td:nth-child(2),table.cmp th:nth-child(3),ta
 .btn.ic{display:inline-flex;align-items:center;justify-content:center;padding:5px 8px}
 .cat{background:var(--catbg);color:var(--cat)}
 .leyenda{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 8px;font-size:.8rem}.leyenda .pill{cursor:help}
+/* Dashboard */
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin:8px 0 14px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:var(--rad);padding:10px 12px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.kpi small{color:var(--gris);font-size:.74rem}.kpi b{font-size:1.25rem;overflow-wrap:anywhere}.kpi .mut{font-size:.74rem}
+meter.barra{width:180px;max-width:60%;height:10px;vertical-align:middle}
+h4{margin:14px 0 4px;font-size:.92rem}

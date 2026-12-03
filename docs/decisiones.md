@@ -32,6 +32,7 @@ Cada decisión dice qué hice y por qué. Los comentarios del código las citan 
 | [D26](#d26--solicitudes-y-flujo-analista--jefe) | Solicitudes propias y flujo analista → jefe, con devolución |
 | [D27](#d27--webapp-y-agente-separables) | La webapp y el agente se pueden desplegar en servidores distintos |
 | [D28](#d28--datos-del-caso-fuera-del-repositorio) | Los datos de un caso real no se suben; los ejemplos son inventados |
+| [D29](#d29--dashboard-de-la-solución-agéntica) | Un Dashboard para el admin con los indicadores de la solución agéntica |
 
 ## D01 · Lenguaje y forma
 
@@ -144,3 +145,15 @@ El sistema tiene dos piezas: la **webapp**, que hace la ingesta de archivos, la 
 ## D28 · Datos del caso fuera del repositorio
 
 Los archivos de un caso real no se suben. `data/sc01` está en el repositorio vacía, solo con un README, y git ignora todo lo que se copie ahí: si tiene archivos, aparece como la solicitud SC-001 y sus proveedores mandan. Los ejemplos que sí se suben, `data/sc02` y `data/sc03`, son inventados, con otros productos, otras cifras y una empresa y proveedores ficticios, pero con la misma forma: IGV incluido en un proveedor, venta solo por caja cerrada, stock que obliga a repartir, líneas no equivalentes y dudosas. Las pruebas, la evaluación y los documentos usan esos ejemplos, y una prueba comprueba que git nunca subiría un archivo de `sc01`.
+
+## D29 · Dashboard de la solución agéntica
+
+El administrador tiene un Dashboard con los indicadores que importan en una solución con un agente.
+- **Autonomía:** qué parte de las equivalencias se resolvió sin intervención humana. Una duda pendiente no cuenta como resuelta por el agente.
+- **Calidad:** dudas del agente, líneas que el código pasó a dudosa y lecturas con discrepancias.
+- **Confiabilidad:** fallas, reintentos y cuántas veces respondió el respaldo.
+- **Costo y tiempo:** tokens, costo estimado y tiempo por llamada, en mediana y p95.
+- **Negocio:** compras propuestas y aprobadas, y el ahorro del optimizador frente a comprar cada producto entero al proveedor más barato que lo cubre solo.
+
+Todo sale de lo que el sistema ya registra (equivalencias, traza del modelo, órdenes, aprobaciones e historial), sin contadores aparte que se puedan desalinear. También agrupa por modelo y por versión de prompt: la huella cambia si cambia el texto, así que se puede comparar una versión editada con la anterior (D30).
+

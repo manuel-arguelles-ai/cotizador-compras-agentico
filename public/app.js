@@ -113,6 +113,41 @@ function vistaEmpresa() {
       <div class="fila"><button class="btn p" data-act="guardar-empresa">Guardar datos</button>${S.empresaMsg ? `<span class="mut">${esc(S.empresaMsg)}</span>` : ""}${C.actualizadoPor ? `<span class="mut">Última actualización: ${esc(C.actualizadoPor)}, ${esc(fecha(C.actualizadoEn))} ${esc(hora(C.actualizadoEn))}</span>` : ""}</div></div>`;
 }
 
+function vistaDashboard() {
+  if (!esAdmin()) return '<div class="vacio">Esta sección es solo para el administrador.</div>';
+  const D = S.dashboard;
+  if (!D) return '<div class="vacio">Cargando…</div>';
+  const n = (x) => (x == null ? "—" : Number(x).toLocaleString("es-PE"));
+  const pct = (x) => (x == null ? "—" : Math.round(x * 100) + " %");
+  const usd = (x) => (x == null ? "—" : "USD " + x.toFixed(4));
+  const seg = (ms) => (ms == null ? "—" : (ms / 1000).toFixed(1) + " s");
+  const kpi = (titulo, valor, nota) => `<div class="kpi"><small>${esc(titulo)}</small><b>${esc(valor)}</b>${nota ? `<span class="mut">${esc(nota)}</span>` : ""}</div>`;
+  const a = D.autonomia, c = D.consumo, v = D.volumen, q = D.calidad, ng = D.negocio;
+  // Sin estilos en línea (la CSP no los permite): la barra es un <meter>.
+  const barra = (x) => `<meter class="barra" min="0" max="1" value="${Number(x || 0)}"></meter>`;
+  return `<h3>Dashboard</h3><p class="mut">Indicadores de la solución: cuánto decide el agente solo, cuánto interviene una persona, cuánto cuesta y cuánto ahorra. Salen de lo que ya registra el sistema.</p>
+    <h4>Autonomía del agente</h4><div class="kpis">
+      ${kpi("Autonomía", pct(a.tasaAutonomia), `${n(a.sinCambioHumano)} de ${n(a.equivalencias)} equivalencias resueltas sin intervención humana`)}
+      ${kpi("Decididas por una persona", n(a.decididasPorPersona), `${n(a.dudasPendientes)} dudas pendientes`)}
+      ${kpi("Reutilizadas del catálogo", n(a.reutilizadasDelCatalogo), "sin volver a preguntar al modelo")}
+      ${kpi("Dudosas del agente", n(q.dudosasDelAgente), `${n(q.revisadasPorElCodigo)} pasadas a dudosa por el código`)}</div>
+    <p class="mut">Autonomía ${barra(a.tasaAutonomia)}</p>
+    <h4>Confiabilidad y costo del modelo</h4><div class="kpis">
+      ${kpi("Llamadas al modelo", n(c.llamadas), `${n(c.fallidas)} fallidas · ${n(c.reintentos)} reintentos`)}
+      ${kpi("Respondió el respaldo", n(c.respaldos), "veces que falló el modelo principal")}
+      ${kpi("Tiempo por llamada", seg(c.msMediana), `p95 ${seg(c.msP95)}`)}
+      ${kpi("Costo estimado", usd(c.costoUsd), `${n(c.tokens)} tokens`)}</div>
+    <h4>Negocio</h4><div class="kpis">
+      ${kpi("Compras propuestas", soles(ng.montoVigenteCents), `${n(v.ordenesVigentes)} órdenes vigentes`)}
+      ${kpi("Compras aprobadas", soles(ng.montoAprobadoCents), `${n(v.ordenesAprobadas)} órdenes · ${n(v.devoluciones)} devoluciones`)}
+      ${kpi("Ahorro del optimizador", soles(ng.ahorroOptimizadorCents), "sin IGV, frente a comprar cada producto a un solo proveedor")}
+      ${kpi("Carga → aprobación", D.eficiencia.horasCargaAAprobacionMediana == null ? "—" : D.eficiencia.horasCargaAAprobacionMediana.toFixed(1) + " h", "mediana")}</div>
+    <h4>Volumen</h4><div class="kpis">
+      ${kpi("Solicitudes", n(v.solicitudes))}${kpi("Cotizaciones leídas", n(v.documentos), `${n(q.lecturasConDiscrepancia)} con discrepancias entre lecturas`)}${kpi("Líneas extraídas", n(v.lineas))}</div>
+    <h4>Por modelo</h4>${D.porModelo.length ? sc(`<table><tr><th>Modelo</th><th class="num">Llamadas</th><th class="num">Fallidas</th><th class="num">Tokens</th><th class="num">Costo</th><th class="num">Tiempo (mediana)</th></tr>${D.porModelo.map((m) => `<tr><td>${esc(m.modelo)}</td><td class="num">${n(m.llamadas)}</td><td class="num">${n(m.fallidas)}</td><td class="num">${n(m.tokens)}</td><td class="num">${usd(m.costoUsd)}</td><td class="num">${seg(m.msMediana)}</td></tr>`).join("")}</table>`) : '<div class="vacio">Todavía no hay llamadas al modelo.</div>'}
+    <h4>Por versión de prompt</h4><p class="mut">La huella identifica el texto exacto que se envió al modelo: si alguien edita un prompt, aparece una huella nueva y se puede comparar.</p>${D.porPrompt.length ? sc(`<table><tr><th>Huella</th><th>Paso</th><th class="num">Llamadas</th><th class="num">Fallidas</th><th class="num">Reintentos</th></tr>${D.porPrompt.map((p) => `<tr><td><code>${esc(p.huella)}</code></td><td>${esc(p.etapa)}</td><td class="num">${n(p.llamadas)}</td><td class="num">${n(p.fallidas)}</td><td class="num">${n(p.reintentos)}</td></tr>`).join("")}</table>`) : '<div class="vacio">Todavía no hay llamadas al modelo.</div>'}`;
+}
+
 function vistaNueva() {
   const F = S.form;
   const filas = F.items.map((it, i) => `<div class="fila-prod">
@@ -334,13 +369,13 @@ function render() {
   $("cuerpo").classList.toggle("solo", !detalle);
   for (const id of ["stepper", "tabs", "lado", "volver"]) $(id).hidden = !detalle;
   $("paso").hidden = !detalle;
-  $("titulo").textContent = detalle ? `${E.solicitud.id} · ${E.solicitud.titulo}` : S.vista === "nueva" ? "Nueva solicitud" : S.vista === "empresa" ? "Empresa" : S.vista === "catalogo" ? "Catálogo de equivalencias" : "Solicitudes de compra";
+  $("titulo").textContent = detalle ? `${E.solicitud.id} · ${E.solicitud.titulo}` : S.vista === "nueva" ? "Nueva solicitud" : S.vista === "empresa" ? "Empresa" : S.vista === "dashboard" ? "Dashboard" : S.vista === "catalogo" ? "Catálogo de equivalencias" : "Solicitudes de compra";
   $("error").innerHTML = S.error ? `<div class="err">${esc(S.error)}</div>` : "";
-  $("menu").innerHTML = (esAdmin() ? `<a class="it ${S.vista === "empresa" ? "on" : ""}" data-act="empresa"><span>Empresa</span></a>` : "") + `<a class="it ${S.vista === "lista" || S.vista === "detalle" ? "on" : ""}" data-act="lista"><span>Solicitudes</span><small>${S.lista.length || ""}</small></a><a class="it nuevo ${S.vista === "nueva" ? "on" : ""}" data-act="nueva"><span>＋ Nueva solicitud</span></a><a class="it ${S.vista === "catalogo" ? "on" : ""}" data-act="catalogo"><span>Catálogo</span></a>`;
+  $("menu").innerHTML = (esAdmin() ? `<a class="it ${S.vista === "dashboard" ? "on" : ""}" data-act="dashboard"><span>Dashboard</span></a><a class="it ${S.vista === "empresa" ? "on" : ""}" data-act="empresa"><span>Empresa</span></a>` : "") + `<a class="it ${S.vista === "lista" || S.vista === "detalle" ? "on" : ""}" data-act="lista"><span>Solicitudes</span><small>${S.lista.length || ""}</small></a><a class="it nuevo ${S.vista === "nueva" ? "on" : ""}" data-act="nueva"><span>＋ Nueva solicitud</span></a><a class="it ${S.vista === "catalogo" ? "on" : ""}" data-act="catalogo"><span>Catálogo</span></a>`;
   const usuarios = E ? E.usuarios : USUARIOS_INICIALES;
   $("usr").innerHTML = usuarios.map((u) => `<option value="${esc(u.id)}" ${u.id === S.user ? "selected" : ""}>${esc(u.nombre)} · ${esc(u.rol === "jefe" ? "Jefe de compras" : u.rol === "admin" ? "Admin" : "Analista de compras")}</option>`).join("");
 
-  if (!detalle) { $("estado").innerHTML = ""; $("pane").innerHTML = S.vista === "nueva" ? vistaNueva() : S.vista === "empresa" ? vistaEmpresa() : S.vista === "catalogo" ? vistaCatalogo() : vistaLista(); return; }
+  if (!detalle) { $("estado").innerHTML = ""; $("pane").innerHTML = S.vista === "nueva" ? vistaNueva() : S.vista === "empresa" ? vistaEmpresa() : S.vista === "dashboard" ? vistaDashboard() : S.vista === "catalogo" ? vistaCatalogo() : vistaLista(); return; }
 
   if (S.tab === "consumo" && !esAdmin()) S.tab = "resumen"; // el consumo es solo del administrador
   const ords = E.estado.ordenes;
@@ -381,6 +416,7 @@ async function crearDesdeCsv(f) {
 const ACCIONES = {
   lista: async () => { S.vista = "lista"; S.sid = null; E = null; S.error = ""; try { await cargarLista(); } catch (e) { S.error = e.message; } render(); },
   empresa: async () => { if (!esAdmin()) return; S.vista = "empresa"; S.sid = null; E = null; S.error = ""; S.empresaMsg = ""; S.empresa = null; render(); try { S.empresa = await api("/api/comprador?usuario=" + encodeURIComponent(S.user)); } catch (e) { S.error = e.message; } render(); },
+  dashboard: async () => { if (!esAdmin()) return; S.vista = "dashboard"; S.sid = null; E = null; S.error = ""; S.dashboard = null; render(); try { S.dashboard = await api("/api/dashboard?usuario=" + encodeURIComponent(S.user)); } catch (e) { S.error = e.message; } render(); },
   catalogo: async () => { S.vista = "catalogo"; S.sid = null; E = null; S.error = ""; S.catalogo = null; render(); try { S.catalogo = await api("/api/catalogo"); } catch (e) { S.error = e.message; } render(); },
   "guardar-empresa": async () => { S.error = ""; S.empresaMsg = ""; try { S.empresa = await api("/api/comprador", { ...S.empresa, usuarioId: S.user }); S.empresaMsg = "✓ Guardado."; } catch (e) { S.error = e.message; } render(); },
   nueva: () => { S.vista = "nueva"; S.error = ""; S.form = { titulo: "", items: [filaVacia()] }; render(); },
@@ -477,7 +513,7 @@ document.addEventListener("change", (e) => {
   const t = e.target, k = t.dataset && t.dataset.chg;
   if (k === "usuario" || t.id === "usr") {
     S.user = t.value;
-    if (S.vista === "empresa" && !esAdmin()) { ACCIONES.lista(); return; }
+    if ((S.vista === "empresa" || S.vista === "dashboard") && !esAdmin()) { ACCIONES.lista(); return; }
     if (S.tab === "consumo" && !esAdmin()) S.tab = "resumen"; // el consumo es solo del administrador
     render();
   }

@@ -123,6 +123,14 @@ describe("flujo completo por HTTP", () => {
     expect(ev.filter((e) => e.paso === "correo").map((e) => e.correo)).toEqual(["OC-B"]);
 
     // el consumo del modelo es solo del administrador (el servidor lo comprueba, no solo la pantalla)
+    // El Dashboard es solo del administrador y refleja lo que acaba de pasar: órdenes aprobadas y llamadas al modelo.
+    expect((await get("/api/dashboard?usuario=ana")).estado).toBe(403);
+    const dash = await get("/api/dashboard?usuario=manuel");
+    expect(dash.estado).toBe(200);
+    const D = JSON.parse(dash.cuerpo);
+    expect(D.volumen.ordenesAprobadas).toBeGreaterThan(0);
+    expect(D.consumo.llamadas).toBeGreaterThan(0);
+    expect(D.negocio.ahorroOptimizadorCents).toBe(2700);
     expect((await get("/api/consumo?usuario=ana")).estado).toBe(403);
     expect((await get("/api/consumo?usuario=carlos")).estado).toBe(403);
     expect((await get("/api/consumo")).estado).toBe(403);

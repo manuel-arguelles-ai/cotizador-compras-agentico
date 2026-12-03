@@ -12,6 +12,7 @@ import { crearSolicitud, sembrarEjemplos, SOLICITUD_DEMO } from "../servicios/ba
 import { listarCatalogo } from "../servicios/catalogo.js";
 import { consumoDe } from "../servicios/uso.js";
 import { esAdmin, guardarComprador, obtenerComprador } from "../servicios/comprador.js";
+import { calcularDashboard } from "../servicios/metricas.js";
 import { leerDocumento, mimeDe, registrarDocumento } from "../servicios/documentos.js";
 import { decidirEquivalencia, proponerEquivalencias } from "../servicios/equivalencias.js";
 import { parsearSolicitudCsv } from "../datos.js";
@@ -139,6 +140,7 @@ export function crearServidor(op: OpcionesServidor): { server: Server; token: st
       if (ruta === "/api/catalogo") return json(res, 200, listarCatalogo(op.db));
       if (ruta === "/api/comprador") { if (!esAdmin(op.db, url.searchParams.get("usuario") ?? "")) throw new ErrorHttp(403, "Solo el administrador puede ver los datos de la empresa"); return json(res, 200, obtenerComprador(op.db)); }
       const solicitudId = existe(url.searchParams.get("solicitud") ?? demo);
+      if (ruta === "/api/dashboard") { if (!esAdmin(op.db, url.searchParams.get("usuario") ?? "")) throw new ErrorHttp(403, "Solo el administrador puede ver el dashboard"); return json(res, 200, calcularDashboard(op.db)); }
       if (ruta === "/api/consumo") { if (!esAdmin(op.db, url.searchParams.get("usuario") ?? "")) throw new ErrorHttp(403, "Solo el administrador puede ver el consumo del modelo"); return json(res, 200, consumoDe(op.db, solicitudId)); }
       if (ruta === "/api/estado") return json(res, 200, estadoCompleto(op.db, solicitudId, ejemplos.has(solicitudId)));
       if (ruta === "/api/documento") {
