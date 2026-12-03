@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { abrir, todos, uno } from "../src/db/db.js";
-import type { Herramientas } from "../src/lectura/herramientas.js";
+import { herramientasReales, type Herramientas } from "../src/lectura/herramientas.js";
 import type { Llm } from "../src/agente/llm.js";
 import { sembrar } from "../src/servicios/base.js";
 import { detectarFormato, leerDocumento, registrarDocumento, textoDocumento } from "../src/servicios/documentos.js";
@@ -103,5 +103,15 @@ describe("imagen y PDF escaneado: doble extracción (D19)", () => {
     const sinVision: Llm = { nombre: "solo-texto", completar: llmGuionado().completar };
     const id = registrar(db, "cotizacion_C.png", PNG);
     await expect(leerDocumento(db, sinVision, id, { herramientas: herramientas() })).rejects.toThrow(/visión/);
+  });
+});
+
+describe("herramientas del sistema que faltan", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+  it("si falta tesseract o poppler, el error dice qué instalar (no un «spawn ENOENT»)", async () => {
+    vi.stubEnv("PATH", "/no-existe");
+    await expect(herramientasReales.ocr({ mime: "image/png", bytes: Buffer.from("x") })).rejects.toThrow(/Falta «tesseract».*brew install tesseract tesseract-lang.*apt install tesseract-ocr tesseract-ocr-spa/);
+    await expect(herramientasReales.pdfTexto(Buffer.from("%PDF-1.4"))).rejects.toThrow(/Falta «pdftotext».*poppler/);
+    await expect(herramientasReales.pdfAImagenes(Buffer.from("%PDF-1.4"))).rejects.toThrow(/Falta «pdftoppm».*poppler/);
   });
 });

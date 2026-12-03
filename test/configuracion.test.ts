@@ -156,10 +156,16 @@ describe("D32 · instrucciones con 9 componentes", () => {
     expect(p.versiones[0]!.componentes).toMatchObject({ pasos: "- reglas viejas que eran solo texto plano", rol: PROMPTS_EDITABLES.extraccion.original.rol });
   });
 
-  it("la vista previa arma el borrador por partes, marca cuáles fija el sistema y estima los tokens", () => {
-    const v = vistaPreviaPrompt("equivalencias", PROMPTS_EDITABLES.equivalencias.original);
-    expect(v.partes.filter((p) => p.tipo === "sistema").map((p) => p.clave)).toEqual(["fuente", "formato", "delimitadores", "recordatorio"]);
-    expect(v.tokensAprox).toBeGreaterThan(0);
+  it("la vista previa arma el borrador con los 9 componentes en orden más el recordatorio, marca cuáles fija el sistema y estima los tokens", () => {
+    for (const nombre of ["equivalencias", "extraccion"] as const) {
+      const original = PROMPTS_EDITABLES[nombre].original;
+      const v = vistaPreviaPrompt(nombre, original);
+      expect(v.partes.map((p) => p.clave)).toEqual(["rol", "objetivo", "contexto", "fuente", "formato", "pasos", "ejemplos", "delimitadores", "autoverificacion", "recordatorio"]);
+      expect(v.partes.filter((p) => p.tipo === "sistema").map((p) => p.clave)).toEqual(["fuente", "formato", "delimitadores", "recordatorio"]);
+      expect(v.partes.every((p) => p.texto.trim().length > 0)).toBe(true);
+      // La estimación sigue al texto: un componente más largo da más tokens.
+      expect(vistaPreviaPrompt(nombre, { ...original, contexto: original.contexto + " detalle".repeat(100) }).tokensAprox).toBeGreaterThan(v.tokensAprox);
+    }
     expect(() => vistaPreviaPrompt("equivalencias", { pasos: "x" })).toThrow();
   });
 

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { abrir, todos } from "../src/db/db.js";
@@ -7,6 +7,14 @@ import { casosDeEjemplo, sembrarEjemplos } from "../src/servicios/base.js";
 import { dirTemporal } from "./ayudas.js";
 
 describe("casos de ejemplo por carpeta (data/scNN)", () => {
+  it("el .gitignore excluye todo sc01 salvo su README (se comprueba siempre, haya o no git)", () => {
+    const reglas = readFileSync(".gitignore", "utf8").split("\n").map((l) => l.trim());
+    expect(reglas).toContain("data/sc01/*");
+    expect(reglas).toContain("!data/sc01/README.md");
+    // Ninguna regla posterior vuelve a incluir archivos de sc01, aparte del README.
+    expect(reglas.filter((l) => l.startsWith("!") && l.includes("sc01"))).toEqual(["!data/sc01/README.md"]);
+  });
+
   it.skipIf(!existsSync(".git"))("git solo sube el README de sc01: los archivos del caso propio nunca entran al repo", () => {
     // Lo que git ignora en sc01 (cualquier archivo salvo el README).
     const ignorado = (f: string) => { try { execFileSync("git", ["check-ignore", "-q", f]); return true; } catch { return false; } };
