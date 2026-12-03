@@ -103,7 +103,7 @@ describe("DeepSeek: consumo y costo estimado", () => {
     afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
     it("sin clave en el entorno no arranca, y el mensaje no la pide en el código", () => {
       vi.stubEnv("LLM", "deepseek"); vi.stubEnv("DEEPSEEK_API_KEY", "");
-      expect(() => crearLlm()).toThrow(/DEEPSEEK_API_KEY/);
+      expect(() => crearLlm()).toThrow(/ningún modelo de la lista tiene llave \(deepseek\)/i);
     });
     it("pide JSON, manda la clave solo en la cabecera y devuelve texto + uso; un error HTTP no filtra la clave", async () => {
       vi.stubEnv("LLM", "deepseek"); vi.stubEnv("DEEPSEEK_API_KEY", "clave-de-prueba-123");

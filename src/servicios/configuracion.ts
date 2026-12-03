@@ -99,7 +99,9 @@ function validarPrompt(nombre: string, texto: string): asserts nombre is NombreP
   if (!Object.hasOwn(PROMPTS_EDITABLES, nombre)) throw new Error(`No existe el prompt «${nombre}»`);
   if (texto.length < 40) throw new Error("Las reglas deben tener al menos 40 caracteres");
   if (texto.length > 8000) throw new Error("Las reglas no pueden superar 8000 caracteres");
-  if (/<\s*\/?\s*cotizacion/i.test(texto)) throw new Error("Las reglas no pueden contener la etiqueta <cotizacion>: es la que separa los datos del proveedor");
+  // Se revisa sobre el texto normalizado: el modelo lee igual «＜/cotizacion＞» (ancho completo) o con invisibles en medio.
+  const normal = texto.normalize("NFKC").replace(/[\p{Cc}\p{Cf}]/gu, "");
+  if (/<\s*\/?\s*cotizacion/i.test(normal)) throw new Error("Las reglas no pueden contener la etiqueta <cotizacion>: es la que separa los datos del proveedor");
 }
 
 /** Guarda una versión nueva de las reglas de un prompt y la deja activa. */

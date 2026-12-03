@@ -104,6 +104,13 @@ describe("D13 · respaldo entre proveedores y visión con un proveedor real", ()
     expect(cuerpo.generationConfig.responseMimeType).toBe("application/json");
   });
 
+  it("un proveedor de la lista sin llave se salta (con aviso) y el agente sigue funcionando", () => {
+    vi.stubEnv("LLM", "deepseek,groq,gemini"); vi.stubEnv("DEEPSEEK_API_KEY", "");
+    expect(crearLlm().nombre).toBe("groq:openai/gpt-oss-120b");
+    vi.stubEnv("LLM", "deepseek"); 
+    expect(() => crearLlm()).toThrow(/ningún modelo de la lista tiene llave/i);
+  });
+
   it("sin ninguna clave, avisa qué configurar", () => {
     vi.stubEnv("DEEPSEEK_API_KEY", ""); vi.stubEnv("GROQ_API_KEY", "");
     expect(() => crearLlm()).toThrow(/DEEPSEEK_API_KEY, GROQ_API_KEY o GEMINI_API_KEY/);

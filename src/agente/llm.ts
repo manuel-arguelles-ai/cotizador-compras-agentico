@@ -162,12 +162,18 @@ export function crearLlm(): Llm {
   if (texto.length === 0) texto.push(...conClave(["deepseek", "groq", "gemini"]));
   if (texto.length === 0) throw new Error("No hay ningún modelo configurado: define DEEPSEEK_API_KEY, GROQ_API_KEY o GEMINI_API_KEY (ver .env.example)");
   const crear = (n: string) => { const f = FABRICAS[n]; if (!f) throw new Error(`LLM desconocido: ${n} (usa ${Object.keys(FABRICAS).join(", ")})`); return f(); };
+  // Un proveedor de la lista sin llave se salta con un aviso: el agente sigue con los demás en vez de caerse.
+  const sinLlave = texto.filter((n) => FABRICAS[n] && !vacio(process.env[CLAVES[n]!]));
+  if (sinLlave.length) console.warn(`[modelos] sin llave, se omiten: ${sinLlave.join(", ")}`);
+  const usables = texto.filter((n) => !sinLlave.includes(n));
+  if (usables.length === 0) throw new Error(`Ningún modelo de la lista tiene llave (${texto.join(", ")}): carga al menos una en Configuración o en el .env`);
+  texto.splice(0, texto.length, ...usables);
   const deTexto = texto.map(crear);
 
   // Visión por defecto: Gemini y luego la visión de Groq, si tienen clave.
   const nombresVision = lista(process.env.LLM_VISION);
   if (nombresVision.length === 0) nombresVision.push(...conClave(["gemini", "groq"]));
-  const vision = [...new Set(nombresVision)].map((n) => deTexto[texto.indexOf(n)] ?? crear(n)).filter((l) => l.completarConImagenes);
+  const vision = [...new Set(nombresVision)].filter((n) => !FABRICAS[n] || vacio(process.env[CLAVES[n]!])).map((n) => deTexto[texto.indexOf(n)] ?? crear(n)).filter((l) => l.completarConImagenes);
 
   const completarTexto = conRespaldo(deTexto.map((l) => ({ nombre: l.nombre, llamar: (s, u) => l.completar(s, u) })));
   const completarVision = conRespaldo(vision.map((l) => ({ nombre: (l as { nombreVision?: string }).nombreVision ?? l.nombre, llamar: (s, u, im) => l.completarConImagenes!(s, u, im) })));
