@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { ejecutar, todos, type Db } from "../db/db.js";
 import { esAdmin } from "./comprador.js";
-import { definidaEnEntorno } from "./entorno-panel.js";
+import { llaveDelServidor } from "./entorno-panel.js";
 
 /**
  * Llaves de los modelos que el administrador carga desde el panel (D31).
@@ -10,7 +10,7 @@ import { definidaEnEntorno } from "./entorno-panel.js";
  * - La clave maestra vive solo en el entorno (CONFIG_CLAVE_MAESTRA, 32 bytes en hex o base64), nunca en la base: una
  *   copia de la base o un respaldo filtrado no expone las llaves. No protege si alguien controla el servidor entero.
  * - Nunca se devuelven ni se registran en claro: el panel solo ve si están configuradas y sus últimos 4 caracteres.
- * - Una llave fijada en el entorno (.env) manda y el panel no la pisa.
+ * - Coalesce: la llave del panel manda; si no hay, rige la del .env del servidor; quitarla del panel vuelve a la del .env.
  */
 export const LLAVES = [
   { nombre: "DEEPSEEK_API_KEY", titulo: "DeepSeek", proveedor: "deepseek" },
@@ -25,7 +25,7 @@ function claveMaestra(): Buffer | null {
   return t && b.length === 32 ? b : null;
 }
 
-export interface LlaveVisible { nombre: string; titulo: string; proveedor: string; configurada: boolean; origen: "entorno" | "panel" | "ninguna"; ultimos4: string | null; actualizadoPor: string | null; actualizadoEn: string | null }
+export interface LlaveVisible { nombre: string; titulo: string; proveedor: string; configurada: boolean; origen: "entorno" | "panel" | "ninguna"; respaldoServidor: boolean; ultimos4: string | null; actualizadoPor: string | null; actualizadoEn: string | null }
 
 export function listarLlaves(db: Db): { disponible: boolean; llaves: LlaveVisible[] } {
   const filas = new Map(todos<{ nombre: string; ultimos4: string; usuario: string; actualizado_en: string }>(db,
@@ -34,8 +34,9 @@ export function listarLlaves(db: Db): { disponible: boolean; llaves: LlaveVisibl
     disponible: claveMaestra() !== null,
     llaves: LLAVES.map((l): LlaveVisible => {
       const f = filas.get(l.nombre);
-      if (definidaEnEntorno(l.nombre)) return { nombre: l.nombre, titulo: l.titulo, proveedor: l.proveedor, configurada: true, origen: "entorno", ultimos4: null, actualizadoPor: null, actualizadoEn: null };
-      return { nombre: l.nombre, titulo: l.titulo, proveedor: l.proveedor, configurada: Boolean(f), origen: f ? "panel" : "ninguna", ultimos4: f?.ultimos4 ?? null, actualizadoPor: f?.usuario ?? null, actualizadoEn: f?.actualizado_en ?? null };
+      const respaldoServidor = Boolean(llaveDelServidor(l.nombre));
+      if (f) return { nombre: l.nombre, titulo: l.titulo, proveedor: l.proveedor, configurada: true, origen: "panel", respaldoServidor, ultimos4: f.ultimos4, actualizadoPor: f.usuario, actualizadoEn: f.actualizado_en };
+      return { nombre: l.nombre, titulo: l.titulo, proveedor: l.proveedor, configurada: respaldoServidor, origen: respaldoServidor ? "entorno" : "ninguna", respaldoServidor, ultimos4: null, actualizadoPor: null, actualizadoEn: null };
     }),
   };
 }
@@ -45,7 +46,6 @@ export function guardarLlave(db: Db, a: { nombre: string; valor: string; usuario
   if (!esAdmin(db, a.usuarioId)) throw new Error("Solo el administrador puede cambiar las llaves");
   const l = LLAVES.find((x) => x.nombre === a.nombre);
   if (!l) throw new Error(`«${a.nombre}» no se configura desde el panel`);
-  if (definidaEnEntorno(l.nombre)) throw new Error(`La llave de ${l.titulo} está fijada en el entorno del servidor (.env): para cambiarla desde aquí, quítala de allí`);
   const valor = a.valor.trim();
   if (!valor) { ejecutar(db, "DELETE FROM secreto WHERE nombre=?", l.nombre); return; }
   if (!/^[\x21-\x7e]{20,200}$/.test(valor)) throw new Error("Eso no parece una llave de API (20 a 200 caracteres, sin espacios)");

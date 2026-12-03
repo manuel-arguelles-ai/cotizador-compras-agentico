@@ -177,7 +177,7 @@ El administrador carga las llaves de DeepSeek, Groq y Gemini desde Configuració
 - **Clave maestra:** vive solo en el entorno del servidor (`CONFIG_CLAVE_MAESTRA`), nunca en la base. Una copia o un respaldo de la base no expone las llaves. Esto no protege si alguien controla el servidor entero, y lo declaro.
 - **Nunca se muestran:** la API no devuelve una llave ni en claro ni cifrada. El panel solo dice si está configurada y sus últimos 4 caracteres, y los mensajes de error la reemplazan por `***`.
 - **Probar:** un botón consulta la lista de modelos del proveedor, que no gasta tokens, para saber si la llave funciona antes de usarla.
-- **Precedencia:** una llave fijada en el `.env` del servidor manda y el panel no la pisa. Sin la clave maestra, el panel explica cómo habilitarlo y las llaves siguen en el `.env`.
+- **Precedencia, como un coalesce:** la llave cargada en el panel manda; si no hay, rige la del `.env` del servidor. Así se cambia una llave sin entrar al servidor, y si se quita la del panel vuelve a regir la del `.env`, que queda de respaldo. Sin la clave maestra, el panel explica cómo habilitarlo y las llaves siguen en el `.env`.
 
 ## D32 · Instrucciones del asistente en 9 componentes
 

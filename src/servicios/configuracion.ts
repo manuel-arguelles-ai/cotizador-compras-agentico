@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { armarPrompt, COMPONENTES, fijarPrompts, partesDelPrompt, PROMPTS_EDITABLES, validarComponentes, type Componentes, type NombrePrompt } from "../agente/index.js";
 import { ejecutar, enTransaccion, todos, uno, type Db } from "../db/db.js";
 import { esAdmin } from "./comprador.js";
-import { definidaEnEntorno, ponerDesdePanel } from "./entorno-panel.js";
+import { definidaEnEntorno, ponerDesdePanel, ponerLlaveDesdePanel } from "./entorno-panel.js";
 import { llavesDescifradas, LLAVES } from "./llaves.js";
 
 /**
@@ -167,9 +167,9 @@ export function activarPrompt(db: Db, a: { nombre: NombrePrompt; versionId: numb
 export function aplicarConfiguracion(db: Db): void {
   const guardados = new Map(todos<{ clave: string; valor: string }>(db, "SELECT clave, valor FROM parametro").map((r) => [r.clave, r.valor]));
   for (const p of PARAMETROS) ponerDesdePanel(p.clave, guardados.get(p.clave));
-  // Las llaves cifradas del panel (D31): si no se pueden descifrar, simplemente no se aplican.
+  // Las llaves cifradas del panel (D31) mandan sobre las del .env; si no se pueden descifrar, rige la del servidor.
   const llaves = llavesDescifradas(db);
-  for (const l of LLAVES) ponerDesdePanel(l.nombre, llaves.get(l.nombre));
+  for (const l of LLAVES) ponerLlaveDesdePanel(l.nombre, llaves.get(l.nombre));
   const activos: Partial<Record<NombrePrompt, Componentes>> = {};
   for (const r of todos<{ nombre: NombrePrompt; texto: string }>(db,
     "SELECT a.nombre, v.texto FROM prompt_activo a JOIN prompt_version v ON v.id=a.version_id")) activos[r.nombre] = componentesDe(r.nombre, r.texto);

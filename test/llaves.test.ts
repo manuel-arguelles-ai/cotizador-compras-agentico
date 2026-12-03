@@ -45,16 +45,32 @@ describe("D31 · llaves de los modelos cifradas, cargadas desde el panel del adm
     expect(process.env.GEMINI_API_KEY ?? "").toBe("");
   });
 
-  it("valida: solo las llaves conocidas, formato razonable, solo el admin, y no pisa una llave fijada en el entorno", () => {
+  it("valida: solo las llaves conocidas, formato razonable y solo el admin", () => {
     vi.stubEnv("CONFIG_CLAVE_MAESTRA", MAESTRA);
     const db = nueva();
     expect(() => guardarLlave(db, { nombre: "PATH", valor: LLAVE, usuarioId: "manuel" })).toThrow(/no se configura/);
     expect(() => guardarLlave(db, { nombre: "GROQ_API_KEY", valor: "corta", usuarioId: "manuel" })).toThrow(/no parece/);
     expect(() => guardarLlave(db, { nombre: "GROQ_API_KEY", valor: "con espacios dentro de la llave 123", usuarioId: "manuel" })).toThrow(/no parece/);
     expect(() => guardarLlave(db, { nombre: "GROQ_API_KEY", valor: LLAVE, usuarioId: "ana" })).toThrow(/administrador/);
-    vi.stubEnv("DEEPSEEK_API_KEY", "sk-del-entorno-1234567890abcdef");
-    expect(listarLlaves(db).llaves.find((x) => x.nombre === "DEEPSEEK_API_KEY")).toMatchObject({ configurada: true, origen: "entorno", ultimos4: null });
-    expect(() => guardarLlave(db, { nombre: "DEEPSEEK_API_KEY", valor: LLAVE, usuarioId: "manuel" })).toThrow(/entorno/);
+  });
+
+  it("coalesce: la llave del panel manda sobre la del .env; al quitarla vuelve la del .env", () => {
+    vi.stubEnv("CONFIG_CLAVE_MAESTRA", MAESTRA);
+    const DEL_ENV = "sk-del-entorno-1234567890abcdef";
+    vi.stubEnv("DEEPSEEK_API_KEY", DEL_ENV);
+    const db = nueva();
+    const ver = () => listarLlaves(db).llaves.find((x) => x.nombre === "DEEPSEEK_API_KEY")!;
+    expect(ver()).toMatchObject({ configurada: true, origen: "entorno", ultimos4: null, respaldoServidor: true });
+    guardarLlave(db, { nombre: "DEEPSEEK_API_KEY", valor: LLAVE, usuarioId: "manuel" });
+    aplicarConfiguracion(db);
+    expect(process.env.DEEPSEEK_API_KEY).toBe(LLAVE);
+    expect(ver()).toMatchObject({ configurada: true, origen: "panel", ultimos4: "WXYZ", respaldoServidor: true });
+    aplicarConfiguracion(db);
+    expect(ver().respaldoServidor).toBe(true);
+    guardarLlave(db, { nombre: "DEEPSEEK_API_KEY", valor: "", usuarioId: "manuel" });
+    aplicarConfiguracion(db);
+    expect(process.env.DEEPSEEK_API_KEY).toBe(DEL_ENV);
+    expect(ver()).toMatchObject({ origen: "entorno", respaldoServidor: true });
   });
 
   it("borrar una llave del panel la quita también del proceso", () => {
