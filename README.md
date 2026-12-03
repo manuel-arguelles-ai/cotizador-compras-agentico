@@ -2,7 +2,7 @@
 
 Prototipo de un sistema de compras con un agente de IA: lee las cotizaciones de varios proveedores, propone qué producto equivale a cuál, calcula la compra de menor costo y prepara las órdenes de compra. **Ninguna orden es final sin la aprobación explícita de una persona.**
 
-Las **31 decisiones** del diseño, cada una con su porqué, están en [`docs/decisiones.md`](docs/decisiones.md).
+Las **32 decisiones** del diseño, cada una con su porqué, están en [`docs/decisiones.md`](docs/decisiones.md).
 
 ## Dos piezas que se pueden separar
 
@@ -43,7 +43,7 @@ El modelo principal siempre tiene respaldo: si DeepSeek falla (sin saldo, caído
 
 **Panel del administrador** (usuario «Manuel · Admin»):
 - **Dashboard:** autonomía del agente, intervención humana, dudas, respaldos, fallas, tiempos, costo, compras y ahorro del optimizador (D29).
-- **Configuración:** sin tocar código (D30, D31).
+- **Configuración:** sin tocar código (D30, D31, D32).
   - Orden de respaldo y modelo de cada proveedor, umbrales de los avisos.
   - Reglas de los prompts, con versiones y vuelta al original.
   - Llaves cifradas, con un botón para probarlas. Para cargarlas desde el panel, el servidor necesita `CONFIG_CLAVE_MAESTRA` en su `.env` (`openssl rand -hex 32`).
@@ -185,5 +185,5 @@ src/servidor/          servidor local y consultas
 public/                interfaz (HTML, CSS y JS propios)
 data/                  casos: sc01 (propio, no se sube), sc02 y sc03 (inventados)
 test/                  pruebas
-docs/decisiones.md     las 31 decisiones del diseño
+docs/decisiones.md     las 32 decisiones del diseño
 ```

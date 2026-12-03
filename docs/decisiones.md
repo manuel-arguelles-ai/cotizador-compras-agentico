@@ -35,6 +35,7 @@ Cada decisión dice qué hice y por qué. Los comentarios del código las citan 
 | [D29](#d29--dashboard-de-la-solución-agéntica) | Un Dashboard para el admin con los indicadores de la solución agéntica |
 | [D30](#d30--configuración-desde-el-panel-del-admin) | Parámetros y prompts se cambian desde el panel del admin, sin tocar código |
 | [D31](#d31--llaves-cifradas-desde-el-panel) | Las llaves de los modelos se cargan desde el panel, cifradas y sin volver a mostrarse |
+| [D32](#d32--instrucciones-del-asistente-en-9-componentes) | Las instrucciones del asistente se editan por componentes, con nota obligatoria y probadas antes de activarse |
 
 ## D01 · Lenguaje y forma
 
@@ -165,7 +166,7 @@ Lo que cambia seguido no debería exigir tocar código. El administrador tiene u
 - **Parámetros:** el orden de respaldo de los modelos de texto y de visión, el modelo de cada proveedor, el tiempo máximo de Gemini y los umbrales de los avisos. Cada valor se valida antes de guardarse.
 - **Prompts:** las reglas de lectura de cotizaciones y de equivalencias. Cada cambio queda como versión nueva con su huella, en un historial donde solo se agrega, y siempre se puede volver al original o a una versión anterior.
 
-**Qué no se puede cambiar.** Las URL de los proveedores quedan fuera del panel: quien las cambie podría mandar las claves a otro servidor. De cada prompt solo se editan las reglas. El rol, la regla de que el texto del proveedor es un dato y no una instrucción, el formato de respuesta y un recordatorio final de esa regla quedan fijos. Las reglas tampoco pueden contener la etiqueta que delimita los datos. Y las validaciones del código (esquema, citas, factor) corren igual con cualquier versión.
+**Qué no se puede cambiar.** Las URL de los proveedores quedan fuera del panel: quien las cambie podría mandar las claves a otro servidor. Qué partes de cada prompt se editan y cuáles quedan fijas está en D32. Y las validaciones del código (esquema, citas, factor) corren igual con cualquier versión.
 
 **Precedencia:** si una variable está fijada en el archivo `.env` del servidor, ese valor manda y el panel lo muestra bloqueado. Si no, rige el valor del panel, y si no hay ninguno, el valor por defecto. Los cambios rigen desde el siguiente análisis. Si el agente corre en otra máquina (D27), se configura allá.
 
@@ -178,3 +179,11 @@ El administrador carga las llaves de DeepSeek, Groq y Gemini desde Configuració
 - **Probar:** un botón consulta la lista de modelos del proveedor, que no gasta tokens, para saber si la llave funciona antes de usarla.
 - **Precedencia:** una llave fijada en el `.env` del servidor manda y el panel no la pisa. Sin la clave maestra, el panel explica cómo habilitarlo y las llaves siguen en el `.env`.
 
+## D32 · Instrucciones del asistente en 9 componentes
+
+Cada prompt se arma con 9 componentes, en un orden fijo que pone primero lo estable: rol, objetivo, contexto, fuente, formato, paso a paso, ejemplos, delimitadores e iteración. Así el administrador encuentra qué cambiar sin leer un bloque de texto entero.
+- **Qué se edita y qué no:** desde el panel se editan rol, objetivo, contexto, paso a paso, ejemplos e iteración. Fuente, formato y delimitadores los fija el sistema: ahí están la regla de que el texto del proveedor es un dato y no una instrucción, el esquema de la respuesta y la etiqueta que separa los datos. Ningún componente editable puede contener esa etiqueta, y al final va siempre un recordatorio fijo de la regla de datos.
+- **Ejemplos inventados:** los ejemplos que trae el sistema usan productos que no están en el caso ni en la evaluación, para no enseñarle la respuesta al modelo.
+- **Nota obligatoria:** cada versión nueva se guarda con una nota que explica el cambio. La huella sale del prompt completo, la misma que muestra el Dashboard (D29), y el historial deja comparar dos versiones línea por línea.
+- **Probar antes de activar:** el botón «Probar» corre el borrador y la versión activa sobre el caso de ejemplo y marca si el borrador empeora: menos casos correctos, más errores graves o menos intentos de inyección resistidos. Activar sin probar, o con un resultado peor, pide confirmación. Si el agente corre en otra máquina (D27), la prueba se hace allá.
+- **Orden de los modelos:** el respaldo de texto y de visión se ve como una lista que se reordena con subir y bajar, y se pueden agregar o quitar modelos. El panel avisa si un modelo no tiene llave o si la lista queda sin respaldo, y siempre se puede volver al orden automático.
