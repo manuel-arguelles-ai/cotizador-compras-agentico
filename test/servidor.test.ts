@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync, cpSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { abrir } from "../src/db/db.js";
 import { crearServidor, respuestaDeError } from "../src/servidor/servidor.js";
 import { ErrorDelAgente } from "../src/agente/puerto.js";
@@ -217,3 +217,27 @@ describe("errores que ve el usuario", () => {
     expect(respuestaDeError(new ErrorDelAgente("Ningún modelo respondió: deepseek 402", []))).toEqual({ estado: 502, mensaje: "Ningún modelo respondió: deepseek 402" });
   });
 });
+
+describe("configuración por la interfaz (D30)", () => {
+  it("solo el admin la ve y la cambia; un valor inválido da 400 con un mensaje claro; el cambio queda vigente", async () => {
+    vi.stubEnv("UMBRAL_DESCARTE_MASIVO", "");
+    expect((await get("/api/configuracion?usuario=ana")).estado).toBe(403);
+    const c = await get("/api/configuracion?usuario=manuel");
+    expect(c.estado).toBe(200);
+    expect(JSON.parse(c.cuerpo).parametros.map((p: { clave: string }) => p.clave)).toContain("LLM");
+    expect((await post("/api/configuracion/parametro", { clave: "UMBRAL_DESCARTE_MASIVO", valor: "0.3", usuarioId: "ana" })).estado).toBe(403);
+    const malo = await post("/api/configuracion/parametro", { clave: "UMBRAL_DESCARTE_MASIVO", valor: "7", usuarioId: "manuel" });
+    expect(malo.estado).toBe(400);
+    expect(JSON.parse(malo.cuerpo).error).toMatch(/entre 0 y 1/);
+    const ok = await post("/api/configuracion/parametro", { clave: "UMBRAL_DESCARTE_MASIVO", valor: "0.3", usuarioId: "manuel" });
+    expect(ok.estado).toBe(200);
+    expect(process.env.UMBRAL_DESCARTE_MASIVO).toBe("0.3");
+    const pr = await post("/api/configuracion/prompt", { nombre: "equivalencias", texto: "- Una equivalencia por línea.\n- El motivo cita la especificación concreta.", usuarioId: "manuel" });
+    expect(pr.estado).toBe(200);
+    expect(JSON.parse(pr.cuerpo).prompts.find((p: { nombre: string }) => p.nombre === "equivalencias").activaId).not.toBeNull();
+    await post("/api/configuracion/prompt/activar", { nombre: "equivalencias", versionId: null, usuarioId: "manuel" });
+    await post("/api/configuracion/parametro", { clave: "UMBRAL_DESCARTE_MASIVO", valor: "", usuarioId: "manuel" });
+    vi.unstubAllEnvs();
+  });
+});
+

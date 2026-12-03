@@ -96,3 +96,7 @@ table.cmp th:nth-child(2),table.cmp td:nth-child(2),table.cmp th:nth-child(3),ta
 .kpi small{color:var(--gris);font-size:.74rem}.kpi b{font-size:1.25rem;overflow-wrap:anywhere}.kpi .mut{font-size:.74rem}
 meter.barra{width:180px;max-width:60%;height:10px;vertical-align:middle}
 h4{margin:14px 0 4px;font-size:.92rem}
+/* Configuración */
+.cfg textarea{width:100%;font:.8rem/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:inherit;resize:vertical}
+.cfg .fila{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}.cfg .fila input{flex:1 1 220px;min-width:0}
+.cfg h4{margin-top:0}

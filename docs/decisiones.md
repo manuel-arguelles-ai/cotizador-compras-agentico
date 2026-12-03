@@ -33,6 +33,7 @@ Cada decisión dice qué hice y por qué. Los comentarios del código las citan 
 | [D27](#d27--webapp-y-agente-separables) | La webapp y el agente se pueden desplegar en servidores distintos |
 | [D28](#d28--datos-del-caso-fuera-del-repositorio) | Los datos de un caso real no se suben; los ejemplos son inventados |
 | [D29](#d29--dashboard-de-la-solución-agéntica) | Un Dashboard para el admin con los indicadores de la solución agéntica |
+| [D30](#d30--configuración-desde-el-panel-del-admin) | Parámetros y prompts se cambian desde el panel del admin, sin tocar código |
 
 ## D01 · Lenguaje y forma
 
@@ -132,7 +133,7 @@ El servidor escucha solo en 127.0.0.1 y valida las cabeceras Host y Origin, exig
 
 ## D25 · Quién aprueba
 
-Solo el jefe de compras aprueba, y quien resolvió las equivalencias dudosas no puede aprobar la misma compra: lo comprueba el servidor con el rol guardado en la base, no la pantalla. Antes de aprobar se marca una conformidad que dice que la orden queda final. Lo que no tiene es inicio de sesión: el usuario se elige en un selector, así que cualquiera frente al equipo puede actuar como el jefe. Lo declaro como límite; el paso siguiente es un token por usuario o el inicio de sesión de la empresa.
+Solo el jefe de compras aprueba, y quien resolvió las equivalencias dudosas no puede aprobar la misma compra: lo comprueba el servidor con el rol guardado en la base, no la pantalla. Antes de aprobar se marca una conformidad que dice que la orden queda final. Lo que no tiene es inicio de sesión: el usuario se elige en un selector, así que cualquiera frente al equipo puede actuar como el jefe. Lo declaro como límite; el paso siguiente es un token por usuario o el inicio de sesión de la empresa. Pesa más desde que el administrador configura modelos, prompts y llaves desde el panel (D30, D31): por ahora lo dejo así a propósito, para la demostración, y el inicio de sesión es lo primero que va antes de usarlo con datos reales.
 
 ## D26 · Solicitudes y flujo analista → jefe
 
@@ -156,4 +157,14 @@ El administrador tiene un Dashboard con los indicadores que importan en una solu
 - **Negocio:** compras propuestas y aprobadas, y el ahorro del optimizador frente a comprar cada producto entero al proveedor más barato que lo cubre solo.
 
 Todo sale de lo que el sistema ya registra (equivalencias, traza del modelo, órdenes, aprobaciones e historial), sin contadores aparte que se puedan desalinear. También agrupa por modelo y por versión de prompt: la huella cambia si cambia el texto, así que se puede comparar una versión editada con la anterior (D30).
+
+## D30 · Configuración desde el panel del admin
+
+Lo que cambia seguido no debería exigir tocar código. El administrador tiene una sección de Configuración:
+- **Parámetros:** el orden de respaldo de los modelos de texto y de visión, el modelo de cada proveedor, el tiempo máximo de Gemini y los umbrales de los avisos. Cada valor se valida antes de guardarse.
+- **Prompts:** las reglas de lectura de cotizaciones y de equivalencias. Cada cambio queda como versión nueva con su huella, en un historial donde solo se agrega, y siempre se puede volver al original o a una versión anterior.
+
+**Qué no se puede cambiar.** Las URL de los proveedores quedan fuera del panel: quien las cambie podría mandar las claves a otro servidor. De cada prompt solo se editan las reglas. El rol, la regla de que el texto del proveedor es un dato y no una instrucción, el formato de respuesta y un recordatorio final de esa regla quedan fijos. Las reglas tampoco pueden contener la etiqueta que delimita los datos. Y las validaciones del código (esquema, citas, factor) corren igual con cualquier versión.
+
+**Precedencia:** si una variable está fijada en el archivo `.env` del servidor, ese valor manda y el panel lo muestra bloqueado. Si no, rige el valor del panel, y si no hay ninguno, el valor por defecto. Los cambios rigen desde el siguiente análisis. Si el agente corre en otra máquina (D27), se configura allá.
 

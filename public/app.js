@@ -148,6 +148,31 @@ function vistaDashboard() {
     <h4>Por versión de prompt</h4><p class="mut">La huella identifica el texto exacto que se envió al modelo: si alguien edita un prompt, aparece una huella nueva y se puede comparar.</p>${D.porPrompt.length ? sc(`<table><tr><th>Huella</th><th>Paso</th><th class="num">Llamadas</th><th class="num">Fallidas</th><th class="num">Reintentos</th></tr>${D.porPrompt.map((p) => `<tr><td><code>${esc(p.huella)}</code></td><td>${esc(p.etapa)}</td><td class="num">${n(p.llamadas)}</td><td class="num">${n(p.fallidas)}</td><td class="num">${n(p.reintentos)}</td></tr>`).join("")}</table>`) : '<div class="vacio">Todavía no hay llamadas al modelo.</div>'}`;
 }
 
+function vistaConfiguracion() {
+  if (!esAdmin()) return '<div class="vacio">Esta sección es solo para el administrador.</div>';
+  const C = S.config;
+  if (!C) return '<div class="vacio">Cargando…</div>';
+  const ORIGEN = { entorno: ["fijado en el servidor", "amb"], panel: ["configurado aquí", "ok"], defecto: ["valor por defecto", "gr"] };
+  const parametros = C.parametros.map((p) => `<div class="card cfg">
+      <label class="campo" for="par-${esc(p.clave)}">${esc(p.titulo)} ${pill(ORIGEN[p.origen][0], ORIGEN[p.origen][1])}</label>
+      <p class="mut">${esc(p.descripcion)}${p.defecto ? ` Por defecto: <code>${esc(p.defecto)}</code>.` : ""}</p>
+      <div class="fila"><input type="text" id="par-${esc(p.clave)}" value="${esc(p.valor)}" ${p.origen === "entorno" ? "disabled" : ""} maxlength="200" aria-label="${esc(p.titulo)}">
+      ${p.origen === "entorno" ? '<span class="mut">Para cambiarlo aquí, quítalo del archivo .env del servidor.</span>' : `<button class="btn p sm" data-act="guardar-param" data-clave="${esc(p.clave)}">Guardar</button>${p.origen === "panel" ? `<button class="btn sm" data-act="defecto-param" data-clave="${esc(p.clave)}">Volver al valor por defecto</button>` : ""}`}</div>
+      ${p.actualizadoPor ? `<p class="mut">Cambiado por ${esc(p.actualizadoPor)}, ${esc(fecha(p.actualizadoEn))} ${esc(hora(p.actualizadoEn))}</p>` : ""}</div>`).join("");
+  const prompts = C.prompts.map((p) => `<div class="card cfg">
+      <h4>${esc(p.titulo)} ${p.activaId ? pill("versión editada", "az") : pill("original", "gr")}</h4>
+      <p class="mut">${esc(p.descripcion)} Solo se editan las reglas: el rol, la regla de que el texto del proveedor es un dato y no una instrucción, y el formato de respuesta quedan fijos, y el código valida la respuesta igual.</p>
+      <textarea id="pr-${esc(p.nombre)}" rows="12" maxlength="8000" aria-label="Reglas de ${esc(p.titulo)}">${esc(p.texto)}</textarea>
+      <div class="fila"><button class="btn p sm" data-act="guardar-prompt" data-nombre="${esc(p.nombre)}">Guardar como versión nueva</button>${p.activaId ? `<button class="btn sm" data-act="activar-prompt" data-nombre="${esc(p.nombre)}" data-id="">Restaurar el original</button>` : ""}</div>
+      ${p.versiones.length ? sc(`<table><tr><th>Versión</th><th>Huella</th><th>Quién</th><th>Cuándo</th><th></th></tr>${p.versiones.map((v) => `<tr><td>#${v.id}</td><td><code>${esc(v.huella)}</code></td><td>${esc(v.creadoPor)}</td><td>${esc(fecha(v.creadoEn))} ${esc(hora(v.creadoEn))}</td><td>${v.id === p.activaId ? pill("activa", "ok") : `<button class="btn sm" data-act="activar-prompt" data-nombre="${esc(p.nombre)}" data-id="${v.id}">Activar</button>`}</td></tr>`).join("")}</table>`) : ""}
+    </div>`).join("");
+  return `<h3>Configuración</h3><p class="mut">Lo que se ajusta sin tocar código. Los cambios rigen desde el siguiente análisis. Si un valor está fijado en el archivo .env del servidor, ese manda.</p>
+    ${C.agenteRemoto ? '<div class="aviso" role="status"><b>Agente remoto:</b> el agente corre en otra máquina (AGENTE_URL). Los modelos y los prompts de aquí solo afectan al agente local; el remoto se configura en su servidor.</div>' : ""}
+    ${S.configMsg ? `<div class="aviso" role="status">${esc(S.configMsg)}</div>` : ""}
+    <h4>Modelos y parámetros</h4><div class="form">${parametros}</div>
+    <h4>Prompts del agente</h4><p class="mut">Cada cambio queda como versión nueva con su huella; en el Dashboard se compara cómo rinde cada versión.</p>${prompts}`;
+}
+
 function vistaNueva() {
   const F = S.form;
   const filas = F.items.map((it, i) => `<div class="fila-prod">
@@ -369,13 +394,13 @@ function render() {
   $("cuerpo").classList.toggle("solo", !detalle);
   for (const id of ["stepper", "tabs", "lado", "volver"]) $(id).hidden = !detalle;
   $("paso").hidden = !detalle;
-  $("titulo").textContent = detalle ? `${E.solicitud.id} · ${E.solicitud.titulo}` : S.vista === "nueva" ? "Nueva solicitud" : S.vista === "empresa" ? "Empresa" : S.vista === "dashboard" ? "Dashboard" : S.vista === "catalogo" ? "Catálogo de equivalencias" : "Solicitudes de compra";
+  $("titulo").textContent = detalle ? `${E.solicitud.id} · ${E.solicitud.titulo}` : S.vista === "nueva" ? "Nueva solicitud" : S.vista === "empresa" ? "Empresa" : S.vista === "dashboard" ? "Dashboard" : S.vista === "configuracion" ? "Configuración" : S.vista === "catalogo" ? "Catálogo de equivalencias" : "Solicitudes de compra";
   $("error").innerHTML = S.error ? `<div class="err">${esc(S.error)}</div>` : "";
-  $("menu").innerHTML = (esAdmin() ? `<a class="it ${S.vista === "dashboard" ? "on" : ""}" data-act="dashboard"><span>Dashboard</span></a><a class="it ${S.vista === "empresa" ? "on" : ""}" data-act="empresa"><span>Empresa</span></a>` : "") + `<a class="it ${S.vista === "lista" || S.vista === "detalle" ? "on" : ""}" data-act="lista"><span>Solicitudes</span><small>${S.lista.length || ""}</small></a><a class="it nuevo ${S.vista === "nueva" ? "on" : ""}" data-act="nueva"><span>＋ Nueva solicitud</span></a><a class="it ${S.vista === "catalogo" ? "on" : ""}" data-act="catalogo"><span>Catálogo</span></a>`;
+  $("menu").innerHTML = (esAdmin() ? `<a class="it ${S.vista === "dashboard" ? "on" : ""}" data-act="dashboard"><span>Dashboard</span></a><a class="it ${S.vista === "configuracion" ? "on" : ""}" data-act="configuracion"><span>Configuración</span></a><a class="it ${S.vista === "empresa" ? "on" : ""}" data-act="empresa"><span>Empresa</span></a>` : "") + `<a class="it ${S.vista === "lista" || S.vista === "detalle" ? "on" : ""}" data-act="lista"><span>Solicitudes</span><small>${S.lista.length || ""}</small></a><a class="it nuevo ${S.vista === "nueva" ? "on" : ""}" data-act="nueva"><span>＋ Nueva solicitud</span></a><a class="it ${S.vista === "catalogo" ? "on" : ""}" data-act="catalogo"><span>Catálogo</span></a>`;
   const usuarios = E ? E.usuarios : USUARIOS_INICIALES;
   $("usr").innerHTML = usuarios.map((u) => `<option value="${esc(u.id)}" ${u.id === S.user ? "selected" : ""}>${esc(u.nombre)} · ${esc(u.rol === "jefe" ? "Jefe de compras" : u.rol === "admin" ? "Admin" : "Analista de compras")}</option>`).join("");
 
-  if (!detalle) { $("estado").innerHTML = ""; $("pane").innerHTML = S.vista === "nueva" ? vistaNueva() : S.vista === "empresa" ? vistaEmpresa() : S.vista === "dashboard" ? vistaDashboard() : S.vista === "catalogo" ? vistaCatalogo() : vistaLista(); return; }
+  if (!detalle) { $("estado").innerHTML = ""; $("pane").innerHTML = S.vista === "nueva" ? vistaNueva() : S.vista === "empresa" ? vistaEmpresa() : S.vista === "dashboard" ? vistaDashboard() : S.vista === "configuracion" ? vistaConfiguracion() : S.vista === "catalogo" ? vistaCatalogo() : vistaLista(); return; }
 
   if (S.tab === "consumo" && !esAdmin()) S.tab = "resumen"; // el consumo es solo del administrador
   const ords = E.estado.ordenes;
@@ -393,6 +418,11 @@ function render() {
 }
 
 // ---------- acciones ----------
+async function cambiarConfig(ruta, datos, ok) {
+  S.error = ""; S.configMsg = "";
+  try { S.config = await api(ruta, { ...datos, usuarioId: S.user }); S.configMsg = ok; } catch (e) { S.error = e.message; }
+  render();
+}
 async function abrir(id, tab) {
   S.sid = id; S.vista = "detalle"; S.origen = null; S.correo = null; S.doc = null; S.f = "todo"; S.hq = ""; S.he = ""; S.error = "";
   try { await cargarEstado(); S.tab = tab || siguiente().k; } catch (e) { S.error = e.message; S.vista = "lista"; S.sid = null; }
@@ -417,6 +447,11 @@ const ACCIONES = {
   lista: async () => { S.vista = "lista"; S.sid = null; E = null; S.error = ""; try { await cargarLista(); } catch (e) { S.error = e.message; } render(); },
   empresa: async () => { if (!esAdmin()) return; S.vista = "empresa"; S.sid = null; E = null; S.error = ""; S.empresaMsg = ""; S.empresa = null; render(); try { S.empresa = await api("/api/comprador?usuario=" + encodeURIComponent(S.user)); } catch (e) { S.error = e.message; } render(); },
   dashboard: async () => { if (!esAdmin()) return; S.vista = "dashboard"; S.sid = null; E = null; S.error = ""; S.dashboard = null; render(); try { S.dashboard = await api("/api/dashboard?usuario=" + encodeURIComponent(S.user)); } catch (e) { S.error = e.message; } render(); },
+  configuracion: async () => { if (!esAdmin()) return; S.vista = "configuracion"; S.sid = null; E = null; S.error = ""; S.configMsg = ""; S.config = null; render(); try { S.config = await api("/api/configuracion?usuario=" + encodeURIComponent(S.user)); } catch (e) { S.error = e.message; } render(); },
+  "guardar-param": async (d) => cambiarConfig("/api/configuracion/parametro", { clave: d.clave, valor: $("par-" + d.clave).value }, "✓ Guardado. Rige desde el siguiente análisis."),
+  "defecto-param": async (d) => cambiarConfig("/api/configuracion/parametro", { clave: d.clave, valor: "" }, "✓ Volvió al valor por defecto."),
+  "guardar-prompt": async (d) => cambiarConfig("/api/configuracion/prompt", { nombre: d.nombre, texto: $("pr-" + d.nombre).value }, "✓ Versión nueva guardada y activa."),
+  "activar-prompt": async (d) => cambiarConfig("/api/configuracion/prompt/activar", { nombre: d.nombre, versionId: d.id ? Number(d.id) : null }, d.id ? "✓ Versión activada." : "✓ Se restauró el original."),
   catalogo: async () => { S.vista = "catalogo"; S.sid = null; E = null; S.error = ""; S.catalogo = null; render(); try { S.catalogo = await api("/api/catalogo"); } catch (e) { S.error = e.message; } render(); },
   "guardar-empresa": async () => { S.error = ""; S.empresaMsg = ""; try { S.empresa = await api("/api/comprador", { ...S.empresa, usuarioId: S.user }); S.empresaMsg = "✓ Guardado."; } catch (e) { S.error = e.message; } render(); },
   nueva: () => { S.vista = "nueva"; S.error = ""; S.form = { titulo: "", items: [filaVacia()] }; render(); },
@@ -513,7 +548,7 @@ document.addEventListener("change", (e) => {
   const t = e.target, k = t.dataset && t.dataset.chg;
   if (k === "usuario" || t.id === "usr") {
     S.user = t.value;
-    if ((S.vista === "empresa" || S.vista === "dashboard") && !esAdmin()) { ACCIONES.lista(); return; }
+    if (["empresa", "dashboard", "configuracion"].includes(S.vista) && !esAdmin()) { ACCIONES.lista(); return; }
     if (S.tab === "consumo" && !esAdmin()) S.tab = "resumen"; // el consumo es solo del administrador
     render();
   }

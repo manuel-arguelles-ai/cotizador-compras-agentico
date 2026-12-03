@@ -13,6 +13,7 @@ import { listarCatalogo } from "../servicios/catalogo.js";
 import { consumoDe } from "../servicios/uso.js";
 import { esAdmin, guardarComprador, obtenerComprador } from "../servicios/comprador.js";
 import { calcularDashboard } from "../servicios/metricas.js";
+import { activarPrompt, aplicarConfiguracion, guardarParametro, guardarPrompt, listarConfiguracion } from "../servicios/configuracion.js";
 import { leerDocumento, mimeDe, registrarDocumento } from "../servicios/documentos.js";
 import { decidirEquivalencia, proponerEquivalencias } from "../servicios/equivalencias.js";
 import { parsearSolicitudCsv } from "../datos.js";
@@ -70,6 +71,8 @@ export function crearServidor(op: OpcionesServidor): { server: Server; token: st
   // Cada carpeta data/scNN es una solicitud de ejemplo (SC-0NN) con sus archivos; sc01 es el caso propio, que no se sube.
   const ejemplos = sembrarEjemplos(op.db, dirDatos);
   const demo = op.solicitudDemo ?? [...ejemplos.keys()][0] ?? SOLICITUD_DEMO;
+  // Lo que el administrador configuró en el panel (parámetros y prompts) queda vigente desde el arranque (D30).
+  aplicarConfiguracion(op.db);
   const dirPublico = op.dirPublico ?? "public";
   const agenteFactory = op.agenteFactory ?? crearAgente;
 
@@ -81,6 +84,8 @@ export function crearServidor(op: OpcionesServidor): { server: Server; token: st
       else res.end();
     });
   });
+
+  const configuracionVisible = () => ({ ...listarConfiguracion(op.db), agenteRemoto: Boolean(process.env.AGENTE_URL?.trim()) });
 
   const json = (res: ServerResponse, estado: number, cuerpo: unknown) => {
     res.writeHead(estado, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
@@ -139,8 +144,9 @@ export function crearServidor(op: OpcionesServidor): { server: Server; token: st
       if (ruta === "/api/solicitudes") return json(res, 200, listarSolicitudes(op.db));
       if (ruta === "/api/catalogo") return json(res, 200, listarCatalogo(op.db));
       if (ruta === "/api/comprador") { if (!esAdmin(op.db, url.searchParams.get("usuario") ?? "")) throw new ErrorHttp(403, "Solo el administrador puede ver los datos de la empresa"); return json(res, 200, obtenerComprador(op.db)); }
-      const solicitudId = existe(url.searchParams.get("solicitud") ?? demo);
+      if (ruta === "/api/configuracion") { if (!esAdmin(op.db, url.searchParams.get("usuario") ?? "")) throw new ErrorHttp(403, "Solo el administrador puede ver la configuración"); return json(res, 200, configuracionVisible()); }
       if (ruta === "/api/dashboard") { if (!esAdmin(op.db, url.searchParams.get("usuario") ?? "")) throw new ErrorHttp(403, "Solo el administrador puede ver el dashboard"); return json(res, 200, calcularDashboard(op.db)); }
+      const solicitudId = existe(url.searchParams.get("solicitud") ?? demo);
       if (ruta === "/api/consumo") { if (!esAdmin(op.db, url.searchParams.get("usuario") ?? "")) throw new ErrorHttp(403, "Solo el administrador puede ver el consumo del modelo"); return json(res, 200, consumoDe(op.db, solicitudId)); }
       if (ruta === "/api/estado") return json(res, 200, estadoCompleto(op.db, solicitudId, ejemplos.has(solicitudId)));
       if (ruta === "/api/documento") {
@@ -194,6 +200,18 @@ export function crearServidor(op: OpcionesServidor): { server: Server; token: st
       try { guardarComprador(op.db, { razonSocial: c("razonSocial"), ruc: c("ruc"), direccion: c("direccion"), contacto: c("contacto"), correo: c("correo"), telefono: c("telefono") }, txt(cuerpo.usuarioId, "usuarioId")); }
       catch (e) { if (e instanceof ErrorHttp) throw e; throw new ErrorHttp(/administrador/.test((e as Error).message) ? 403 : 400, (e as Error).message); }
       return json(res, 200, obtenerComprador(op.db));
+    }
+    if (ruta.startsWith("/api/configuracion/")) {
+      // Cambios del administrador: se validan en el servicio y quedan vigentes al instante.
+      const usuarioId = txt(cuerpo.usuarioId, "usuarioId");
+      try {
+        if (ruta === "/api/configuracion/parametro") guardarParametro(op.db, { clave: txt(cuerpo.clave, "clave"), valor: typeof cuerpo.valor === "string" ? cuerpo.valor : null, usuarioId });
+        else if (ruta === "/api/configuracion/prompt") guardarPrompt(op.db, { nombre: txt(cuerpo.nombre, "nombre") as never, texto: typeof cuerpo.texto === "string" ? cuerpo.texto : "", usuarioId });
+        else if (ruta === "/api/configuracion/prompt/activar") activarPrompt(op.db, { nombre: txt(cuerpo.nombre, "nombre") as never, versionId: typeof cuerpo.versionId === "number" ? cuerpo.versionId : null, usuarioId });
+        else throw new ErrorHttp(404, "Ruta no encontrada");
+      } catch (e) { if (e instanceof ErrorHttp) throw e; throw new ErrorHttp(/administrador/.test((e as Error).message) ? 403 : 400, (e as Error).message); }
+      aplicarConfiguracion(op.db);
+      return json(res, 200, configuracionVisible());
     }
     if (ruta === "/api/solicitudes/csv") {
       const texto = Buffer.from(txt(cuerpo.base64, "base64"), "base64").toString("utf8");

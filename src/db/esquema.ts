@@ -131,4 +131,24 @@ CREATE TRIGGER IF NOT EXISTS aprobacion_sin_update BEFORE UPDATE ON aprobacion
   BEGIN SELECT RAISE(ABORT, 'aprobacion es de solo agregado'); END;
 CREATE TRIGGER IF NOT EXISTS aprobacion_sin_delete BEFORE DELETE ON aprobacion
   BEGIN SELECT RAISE(ABORT, 'aprobacion es de solo agregado'); END;
+
+-- Configuración que el administrador cambia desde el panel (D30). Si la variable existe en el entorno, el entorno manda.
+CREATE TABLE IF NOT EXISTS parametro (
+  clave TEXT PRIMARY KEY, valor TEXT NOT NULL,
+  actualizado_por TEXT NOT NULL REFERENCES usuario(id), actualizado_en TEXT NOT NULL
+);
+-- Versiones de las reglas editables de los prompts. Solo se agrega: así se sabe qué texto estuvo activo y cuándo.
+CREATE TABLE IF NOT EXISTS prompt_version (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, texto TEXT NOT NULL, huella TEXT NOT NULL,
+  creado_por TEXT NOT NULL REFERENCES usuario(id), creado_en TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS prompt_version_sin_update BEFORE UPDATE ON prompt_version
+  BEGIN SELECT RAISE(ABORT, 'prompt_version es de solo agregado'); END;
+CREATE TRIGGER IF NOT EXISTS prompt_version_sin_delete BEFORE DELETE ON prompt_version
+  BEGIN SELECT RAISE(ABORT, 'prompt_version es de solo agregado'); END;
+-- Qué versión está activa por prompt (sin fila = el original del código).
+CREATE TABLE IF NOT EXISTS prompt_activo (
+  nombre TEXT PRIMARY KEY, version_id INTEGER REFERENCES prompt_version(id),
+  cambiado_por TEXT NOT NULL REFERENCES usuario(id), cambiado_en TEXT NOT NULL
+);
 `;
