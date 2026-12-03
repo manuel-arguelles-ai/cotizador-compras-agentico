@@ -34,6 +34,7 @@ Cada decisión dice qué hice y por qué. Los comentarios del código las citan 
 | [D28](#d28--datos-del-caso-fuera-del-repositorio) | Los datos de un caso real no se suben; los ejemplos son inventados |
 | [D29](#d29--dashboard-de-la-solución-agéntica) | Un Dashboard para el admin con los indicadores de la solución agéntica |
 | [D30](#d30--configuración-desde-el-panel-del-admin) | Parámetros y prompts se cambian desde el panel del admin, sin tocar código |
+| [D31](#d31--llaves-cifradas-desde-el-panel) | Las llaves de los modelos se cargan desde el panel, cifradas y sin volver a mostrarse |
 
 ## D01 · Lenguaje y forma
 
@@ -85,7 +86,7 @@ El envío es simulado: al aprobar se escribe un archivo `.eml` y no sale nada po
 
 ## D13 · Proveedores del modelo y claves
 
-El modelo principal nunca queda solo. El texto lo lee DeepSeek; si falla, porque se quedó sin saldo, está caído o cortó por cuota, responde Groq, y si Groq también falla, Gemini. Las imágenes las lee Gemini y, si falla, la visión de Groq. Si no configuro nada, la cadena se arma sola con las claves que haya; el orden se cambia con variables de entorno, sin tocar código. Si respondió un respaldo, la interfaz lo avisa y la traza guarda qué modelo contestó. Las claves viven en un `.env` que no se sube: en el repositorio solo está `.env.example`, sin valores.
+El modelo principal nunca queda solo. El texto lo lee DeepSeek; si falla, porque se quedó sin saldo, está caído o cortó por cuota, responde Groq, y si Groq también falla, Gemini. Las imágenes las lee Gemini y, si falla, la visión de Groq. Si no configuro nada, la cadena se arma sola con las claves que haya; el orden se cambia con variables de entorno, sin tocar código. Si respondió un respaldo, la interfaz lo avisa y la traza guarda qué modelo contestó. Las claves viven en un `.env` que no se sube (en el repositorio solo está `.env.example`, sin valores) o se cargan cifradas desde el panel del administrador (D31).
 
 ## D14 · Inyección de instrucciones
 
@@ -167,4 +168,13 @@ Lo que cambia seguido no debería exigir tocar código. El administrador tiene u
 **Qué no se puede cambiar.** Las URL de los proveedores quedan fuera del panel: quien las cambie podría mandar las claves a otro servidor. De cada prompt solo se editan las reglas. El rol, la regla de que el texto del proveedor es un dato y no una instrucción, el formato de respuesta y un recordatorio final de esa regla quedan fijos. Las reglas tampoco pueden contener la etiqueta que delimita los datos. Y las validaciones del código (esquema, citas, factor) corren igual con cualquier versión.
 
 **Precedencia:** si una variable está fijada en el archivo `.env` del servidor, ese valor manda y el panel lo muestra bloqueado. Si no, rige el valor del panel, y si no hay ninguno, el valor por defecto. Los cambios rigen desde el siguiente análisis. Si el agente corre en otra máquina (D27), se configura allá.
+
+## D31 · Llaves cifradas desde el panel
+
+El administrador carga las llaves de DeepSeek, Groq y Gemini desde Configuración, sin entrar al servidor.
+- **Cifrado:** se guardan en la base con AES-256-GCM. Cada llave lleva su propio vector aleatorio y su nombre como dato autenticado, así que un cifrado no se puede mover de una llave a otra, y si alguien altera la base, la llave simplemente no se aplica.
+- **Clave maestra:** vive solo en el entorno del servidor (`CONFIG_CLAVE_MAESTRA`), nunca en la base. Una copia o un respaldo de la base no expone las llaves. Esto no protege si alguien controla el servidor entero, y lo declaro.
+- **Nunca se muestran:** la API no devuelve una llave ni en claro ni cifrada. El panel solo dice si está configurada y sus últimos 4 caracteres, y los mensajes de error la reemplazan por `***`.
+- **Probar:** un botón consulta la lista de modelos del proveedor, que no gasta tokens, para saber si la llave funciona antes de usarla.
+- **Precedencia:** una llave fijada en el `.env` del servidor manda y el panel no la pisa. Sin la clave maestra, el panel explica cómo habilitarlo y las llaves siguen en el `.env`.
 

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { todos, uno, type Db } from "../db/db.js";
 import { construirInforme, ordenMarkdown } from "../informe.js";
 import type { Herramientas } from "../lectura/herramientas.js";
-import { comoAgente, crearAgente, ErrorDelAgente, type Agente, type Llm } from "../agente/index.js";
+import { comoAgente, crearAgente, ErrorDelAgente, probarProveedor, type Agente, type Llm } from "../agente/index.js";
 import { aprobarOrden } from "../servicios/aprobacion.js";
 import { estadoSolicitud } from "../servicios/gold.js";
 import { crearSolicitud, sembrarEjemplos, SOLICITUD_DEMO } from "../servicios/base.js";
@@ -14,6 +14,7 @@ import { consumoDe } from "../servicios/uso.js";
 import { esAdmin, guardarComprador, obtenerComprador } from "../servicios/comprador.js";
 import { calcularDashboard } from "../servicios/metricas.js";
 import { activarPrompt, aplicarConfiguracion, guardarParametro, guardarPrompt, listarConfiguracion } from "../servicios/configuracion.js";
+import { guardarLlave, listarLlaves } from "../servicios/llaves.js";
 import { leerDocumento, mimeDe, registrarDocumento } from "../servicios/documentos.js";
 import { decidirEquivalencia, proponerEquivalencias } from "../servicios/equivalencias.js";
 import { parsearSolicitudCsv } from "../datos.js";
@@ -85,7 +86,7 @@ export function crearServidor(op: OpcionesServidor): { server: Server; token: st
     });
   });
 
-  const configuracionVisible = () => ({ ...listarConfiguracion(op.db), agenteRemoto: Boolean(process.env.AGENTE_URL?.trim()) });
+  const configuracionVisible = () => ({ ...listarConfiguracion(op.db), llaves: listarLlaves(op.db), agenteRemoto: Boolean(process.env.AGENTE_URL?.trim()) });
 
   const json = (res: ServerResponse, estado: number, cuerpo: unknown) => {
     res.writeHead(estado, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
@@ -204,9 +205,16 @@ export function crearServidor(op: OpcionesServidor): { server: Server; token: st
     if (ruta.startsWith("/api/configuracion/")) {
       // Cambios del administrador: se validan en el servicio y quedan vigentes al instante.
       const usuarioId = txt(cuerpo.usuarioId, "usuarioId");
+      if (ruta === "/api/configuracion/probar") {
+        if (!esAdmin(op.db, usuarioId)) throw new ErrorHttp(403, "Solo el administrador puede probar las llaves");
+        const prov = txt(cuerpo.proveedor, "proveedor");
+        if (!["deepseek", "groq", "gemini"].includes(prov)) throw new ErrorHttp(400, "Proveedor desconocido");
+        return json(res, 200, await probarProveedor(prov as "deepseek" | "groq" | "gemini"));
+      }
       try {
         if (ruta === "/api/configuracion/parametro") guardarParametro(op.db, { clave: txt(cuerpo.clave, "clave"), valor: typeof cuerpo.valor === "string" ? cuerpo.valor : null, usuarioId });
         else if (ruta === "/api/configuracion/prompt") guardarPrompt(op.db, { nombre: txt(cuerpo.nombre, "nombre") as never, texto: typeof cuerpo.texto === "string" ? cuerpo.texto : "", usuarioId });
+        else if (ruta === "/api/configuracion/llave") guardarLlave(op.db, { nombre: txt(cuerpo.nombre, "nombre"), valor: typeof cuerpo.valor === "string" ? cuerpo.valor : "", usuarioId });
         else if (ruta === "/api/configuracion/prompt/activar") activarPrompt(op.db, { nombre: txt(cuerpo.nombre, "nombre") as never, versionId: typeof cuerpo.versionId === "number" ? cuerpo.versionId : null, usuarioId });
         else throw new ErrorHttp(404, "Ruta no encontrada");
       } catch (e) { if (e instanceof ErrorHttp) throw e; throw new ErrorHttp(/administrador/.test((e as Error).message) ? 403 : 400, (e as Error).message); }

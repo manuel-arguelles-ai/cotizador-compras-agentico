@@ -235,6 +235,17 @@ describe("configuración por la interfaz (D30)", () => {
     const pr = await post("/api/configuracion/prompt", { nombre: "equivalencias", texto: "- Una equivalencia por línea.\n- El motivo cita la especificación concreta.", usuarioId: "manuel" });
     expect(pr.estado).toBe(200);
     expect(JSON.parse(pr.cuerpo).prompts.find((p: { nombre: string }) => p.nombre === "equivalencias").activaId).not.toBeNull();
+    // Llaves: se cargan cifradas, la respuesta nunca trae la llave y probar no la devuelve.
+    vi.stubEnv("CONFIG_CLAVE_MAESTRA", "c".repeat(64)); vi.stubEnv("GROQ_API_KEY", "");
+    const llave = "gsk_prueba_http_0123456789ABCDEF";
+    expect((await post("/api/configuracion/llave", { nombre: "GROQ_API_KEY", valor: llave, usuarioId: "ana" })).estado).toBe(403);
+    const ll = await post("/api/configuracion/llave", { nombre: "GROQ_API_KEY", valor: llave, usuarioId: "manuel" });
+    expect(ll.estado).toBe(200);
+    expect(ll.cuerpo).not.toContain(llave);
+    expect(JSON.parse(ll.cuerpo).llaves.llaves.find((x: { nombre: string }) => x.nombre === "GROQ_API_KEY")).toMatchObject({ configurada: true, ultimos4: "CDEF" });
+    expect((await get("/api/configuracion?usuario=manuel")).cuerpo).not.toContain(llave);
+    expect((await post("/api/configuracion/probar", { proveedor: "groq", usuarioId: "ana" })).estado).toBe(403);
+    await post("/api/configuracion/llave", { nombre: "GROQ_API_KEY", valor: "", usuarioId: "manuel" });
     await post("/api/configuracion/prompt/activar", { nombre: "equivalencias", versionId: null, usuarioId: "manuel" });
     await post("/api/configuracion/parametro", { clave: "UMBRAL_DESCARTE_MASIVO", valor: "", usuarioId: "manuel" });
     vi.unstubAllEnvs();

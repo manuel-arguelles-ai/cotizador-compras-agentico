@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { fijarPrompts, PROMPTS_EDITABLES, type NombrePrompt } from "../agente/index.js";
 import { ejecutar, enTransaccion, todos, uno, type Db } from "../db/db.js";
 import { esAdmin } from "./comprador.js";
+import { definidaEnEntorno, ponerDesdePanel } from "./entorno-panel.js";
+import { llavesDescifradas, LLAVES } from "./llaves.js";
 
 /**
  * Configuración que el administrador cambia desde el panel, sin tocar código (D30).
@@ -51,9 +53,6 @@ export const PARAMETROS: Parametro[] = [
   { clave: "UMBRAL_DESCARTE_MASIVO", titulo: "Umbral de descarte masivo", descripcion: "Si el agente descarta o deja en duda esta fracción de las líneas o más, se avisa.", defecto: "0.4", validar: fraccion },
 ];
 
-/** Variables que puso el panel en este proceso: no cuentan como «definidas en el entorno». */
-const puestasPorPanel = new Set<string>();
-const definidaEnEntorno = (clave: string) => Boolean(process.env[clave]?.trim()) && !puestasPorPanel.has(clave);
 
 function exigirAdmin(db: Db, usuarioId: string) {
   if (!esAdmin(db, usuarioId)) throw new Error("Solo el administrador puede cambiar la configuración");
@@ -133,12 +132,10 @@ export function activarPrompt(db: Db, a: { nombre: NombrePrompt; versionId: numb
  */
 export function aplicarConfiguracion(db: Db): void {
   const guardados = new Map(todos<{ clave: string; valor: string }>(db, "SELECT clave, valor FROM parametro").map((r) => [r.clave, r.valor]));
-  for (const p of PARAMETROS) {
-    if (definidaEnEntorno(p.clave)) continue;
-    const v = guardados.get(p.clave);
-    if (v) { process.env[p.clave] = v; puestasPorPanel.add(p.clave); }
-    else if (puestasPorPanel.has(p.clave)) { delete process.env[p.clave]; puestasPorPanel.delete(p.clave); }
-  }
+  for (const p of PARAMETROS) ponerDesdePanel(p.clave, guardados.get(p.clave));
+  // Las llaves cifradas del panel (D31): si no se pueden descifrar, simplemente no se aplican.
+  const llaves = llavesDescifradas(db);
+  for (const l of LLAVES) ponerDesdePanel(l.nombre, llaves.get(l.nombre));
   const activos: Partial<Record<NombrePrompt, string>> = {};
   for (const r of todos<{ nombre: NombrePrompt; texto: string }>(db,
     "SELECT a.nombre, v.texto FROM prompt_activo a JOIN prompt_version v ON v.id=a.version_id")) activos[r.nombre] = r.texto;

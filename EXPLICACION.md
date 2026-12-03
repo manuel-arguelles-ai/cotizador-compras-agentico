@@ -1,6 +1,6 @@
 # Decisiones, uso de IA y limitaciones
 
-El detalle de las 28 decisiones, cada una con su porqué, está en [`docs/decisiones.md`](docs/decisiones.md).
+El detalle de las 31 decisiones, cada una con su porqué, está en [`docs/decisiones.md`](docs/decisiones.md).
 
 ## Decisiones
 
@@ -15,6 +15,8 @@ El detalle de las 28 decisiones, cada una con su porqué, está en [`docs/decisi
 **Aprobación.** Solo el jefe de compras aprueba, quien resolvió las dudas no puede aprobar la misma compra, la orden queda con su huella y el servidor repite todas las reglas.
 
 **Proveedores del modelo.** DeepSeek lee el texto; si falla responde Groq, y si Groq también falla, Gemini. Gemini lee las imágenes. Si respondió un respaldo, la interfaz lo avisa.
+
+**Panel del administrador.** Un Dashboard con los indicadores de la solución (autonomía del agente, intervención humana, respaldos, costo y ahorro), y una Configuración para cambiar modelos, umbrales, reglas de los prompts (con versiones) y llaves cifradas sin tocar código. La regla de seguridad de los prompts y las URL de los proveedores no se editan.
 
 **Webapp y agente separables.** La webapp (ingesta, base, cálculo, aprobación e interfaz) usa al agente solo por una interfaz. El agente no tiene base ni estado y puede correr en otra máquina con `npm run agente`; entonces las claves de los modelos solo viven ahí. Una prueba de arquitectura cuida esa frontera.
 

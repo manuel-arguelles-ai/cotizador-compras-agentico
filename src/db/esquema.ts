@@ -146,6 +146,12 @@ CREATE TRIGGER IF NOT EXISTS prompt_version_sin_update BEFORE UPDATE ON prompt_v
   BEGIN SELECT RAISE(ABORT, 'prompt_version es de solo agregado'); END;
 CREATE TRIGGER IF NOT EXISTS prompt_version_sin_delete BEFORE DELETE ON prompt_version
   BEGIN SELECT RAISE(ABORT, 'prompt_version es de solo agregado'); END;
+-- Llaves de los modelos cargadas desde el panel (D31): cifradas con AES-256-GCM y una clave maestra que vive solo en el
+-- entorno (CONFIG_CLAVE_MAESTRA). Nunca se guardan ni se devuelven en claro; el panel solo ve los últimos 4 caracteres.
+CREATE TABLE IF NOT EXISTS secreto (
+  nombre TEXT PRIMARY KEY, cifrado BLOB NOT NULL, iv BLOB NOT NULL, etiqueta BLOB NOT NULL, ultimos4 TEXT NOT NULL,
+  actualizado_por TEXT NOT NULL REFERENCES usuario(id), actualizado_en TEXT NOT NULL
+);
 -- Qué versión está activa por prompt (sin fila = el original del código).
 CREATE TABLE IF NOT EXISTS prompt_activo (
   nombre TEXT PRIMARY KEY, version_id INTEGER REFERENCES prompt_version(id),

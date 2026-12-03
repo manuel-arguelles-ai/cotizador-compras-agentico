@@ -2,7 +2,7 @@
 
 Prototipo de un sistema de compras con un agente de IA: lee las cotizaciones de varios proveedores, propone qué producto equivale a cuál, calcula la compra de menor costo y prepara las órdenes de compra. **Ninguna orden es final sin la aprobación explícita de una persona.**
 
-Las **28 decisiones** del diseño, cada una con su porqué, están en [`docs/decisiones.md`](docs/decisiones.md).
+Las **31 decisiones** del diseño, cada una con su porqué, están en [`docs/decisiones.md`](docs/decisiones.md).
 
 ## Dos piezas que se pueden separar
 
@@ -40,6 +40,15 @@ GEMINI_API_KEY=...         # imágenes: Gemini y, si falla, la visión de Groq (
 ```
 
 El modelo principal siempre tiene respaldo: si DeepSeek falla (sin saldo, caído, cuota), responde Groq, y si Groq también falla, Gemini. La interfaz avisa cuando respondió un respaldo y la traza guarda cuál fue. `LLM` y `LLM_VISION` cambian el orden.
+
+**Panel del administrador** (usuario «Manuel · Admin»):
+- **Dashboard:** autonomía del agente, intervención humana, dudas, respaldos, fallas, tiempos, costo, compras y ahorro del optimizador (D29).
+- **Configuración:** sin tocar código (D30, D31).
+  - Orden de respaldo y modelo de cada proveedor, umbrales de los avisos.
+  - Reglas de los prompts, con versiones y vuelta al original.
+  - Llaves cifradas, con un botón para probarlas. Para cargarlas desde el panel, el servidor necesita `CONFIG_CLAVE_MAESTRA` en su `.env` (`openssl rand -hex 32`).
+  - Lo que esté fijado en el `.env` manda y aparece bloqueado.
+- **Empresa:** datos del comprador que salen en las órdenes.
 
 **Con la interfaz** (recomendado para la demostración):
 
@@ -166,6 +175,9 @@ src/optimizar.ts       programación dinámica
 src/normalizar.ts      precios sin IGV exactos; solo se redondea el subtotal
 src/verificaciones.ts  revisión del factor de conversión que propone el agente
 src/avisos.ts          precio anómalo y descarte masivo
+src/servicios/metricas.ts       indicadores del Dashboard
+src/servicios/configuracion.ts  parámetros y prompts editables desde el panel
+src/servicios/llaves.ts         llaves cifradas (AES-256-GCM) desde el panel
 src/lectura/           lector directo de CSV y herramientas de PDF/OCR
 src/servicios/         documentos, equivalencias, gold (recalcular), aprobación
 src/db/                esquema y acceso a SQLite
@@ -173,5 +185,5 @@ src/servidor/          servidor local y consultas
 public/                interfaz (HTML, CSS y JS propios)
 data/                  casos: sc01 (propio, no se sube), sc02 y sc03 (inventados)
 test/                  pruebas
-docs/decisiones.md     las 28 decisiones del diseño
+docs/decisiones.md     las 31 decisiones del diseño
 ```

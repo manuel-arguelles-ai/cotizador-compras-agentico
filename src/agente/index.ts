@@ -7,6 +7,7 @@ export type { Agente, Etapa, Imagen, Llamada } from "./puerto.js";
 export type { Llm } from "./llm.js";
 export { ErrorDelAgente } from "./puerto.js";
 export { fijarPrompts, PROMPTS_EDITABLES, type NombrePrompt } from "./prompts.js";
+export { probarProveedor } from "./llm.js";
 
 /**
  * Cómo se conecta la webapp con el agente, sin cambiar código:

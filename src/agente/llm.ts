@@ -186,3 +186,28 @@ export function extraerJson(texto: string): unknown {
   if (ini < 0 || fin < ini) throw new Error("La respuesta no contiene JSON");
   return JSON.parse(crudo.slice(ini, fin + 1));
 }
+
+/**
+ * Prueba la llave de un proveedor pidiendo su lista de modelos: no gasta tokens. Nunca devuelve la llave, ni siquiera
+ * si el proveedor la repite en su respuesta de error.
+ */
+export async function probarProveedor(proveedor: "deepseek" | "groq" | "gemini"): Promise<{ ok: boolean; mensaje: string }> {
+  const datos = {
+    deepseek: { clave: "DEEPSEEK_API_KEY", base: vacio(process.env.DEEPSEEK_BASE_URL) ?? "https://api.deepseek.com", nombre: "DeepSeek" },
+    groq: { clave: "GROQ_API_KEY", base: vacio(process.env.GROQ_BASE_URL) ?? "https://api.groq.com/openai/v1", nombre: "Groq" },
+    gemini: { clave: "GEMINI_API_KEY", base: vacio(process.env.GEMINI_BASE_URL) ?? "https://generativelanguage.googleapis.com/v1beta", nombre: "Gemini" },
+  }[proveedor];
+  if (!datos) return { ok: false, mensaje: "Proveedor desconocido" };
+  const llave = vacio(process.env[datos.clave]);
+  if (!llave) return { ok: false, mensaje: `No hay llave de ${datos.nombre} configurada` };
+  try {
+    const r = await fetch(`${datos.base.replace(/\/+$/, "")}/models`, {
+      headers: proveedor === "gemini" ? { "x-goog-api-key": llave } : { Authorization: `Bearer ${llave}` },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!r.ok) return { ok: false, mensaje: `${datos.nombre} respondió ${r.status}: ${recortar(await r.text()).replaceAll(llave, "***")}` };
+    return { ok: true, mensaje: `${datos.nombre} respondió: la llave funciona` };
+  } catch (e) {
+    return { ok: false, mensaje: `No se pudo contactar a ${datos.nombre}: ${(e as Error).name === "TimeoutError" ? "no respondió a tiempo" : "error de red"}` };
+  }
+}

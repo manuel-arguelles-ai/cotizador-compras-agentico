@@ -100,3 +100,5 @@ h4{margin:14px 0 4px;font-size:.92rem}
 .cfg textarea{width:100%;font:.8rem/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:inherit;resize:vertical}
 .cfg .fila{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}.cfg .fila input{flex:1 1 220px;min-width:0}
 .cfg h4{margin-top:0}
+.ok-txt{font-size:.76rem;color:var(--ok);margin-top:4px}
+.cfg input[type=password]{flex:1 1 220px;min-width:0}

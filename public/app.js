@@ -148,6 +148,19 @@ function vistaDashboard() {
     <h4>Por versión de prompt</h4><p class="mut">La huella identifica el texto exacto que se envió al modelo: si alguien edita un prompt, aparece una huella nueva y se puede comparar.</p>${D.porPrompt.length ? sc(`<table><tr><th>Huella</th><th>Paso</th><th class="num">Llamadas</th><th class="num">Fallidas</th><th class="num">Reintentos</th></tr>${D.porPrompt.map((p) => `<tr><td><code>${esc(p.huella)}</code></td><td>${esc(p.etapa)}</td><td class="num">${n(p.llamadas)}</td><td class="num">${n(p.fallidas)}</td><td class="num">${n(p.reintentos)}</td></tr>`).join("")}</table>`) : '<div class="vacio">Todavía no hay llamadas al modelo.</div>'}`;
 }
 
+function vistaLlaves(L) {
+  if (!L) return "";
+  const estado = (l) => l.origen === "entorno" ? pill("fijada en el servidor", "amb") : l.configurada ? pill(`configurada · termina en …${l.ultimos4}`, "ok") : pill("sin llave", "gr");
+  return `<p class="mut">Se guardan cifradas y nunca se vuelven a mostrar: aquí solo ves si están configuradas y sus últimos 4 caracteres. «Probar» consulta la lista de modelos del proveedor y no gasta tokens.</p>
+    ${L.disponible ? "" : '<div class="aviso" role="status"><b>Para cargar llaves aquí</b>, el servidor necesita <code>CONFIG_CLAVE_MAESTRA</code> en su archivo .env (se genera con <code>openssl rand -hex 32</code>). Mientras tanto, las llaves se configuran en ese archivo.</div>'}
+    <div class="form">${L.llaves.map((l) => `<div class="card cfg"><label class="campo" for="ll-${esc(l.nombre)}">${esc(l.titulo)} ${estado(l)}</label>
+      ${S.prueba && S.prueba.proveedor === l.proveedor ? `<p class="${S.prueba.ok ? "ok-txt" : "razon"}">${esc(S.prueba.mensaje)}</p>` : ""}
+      <div class="fila">${l.origen === "entorno" ? '<span class="mut">Para cambiarla aquí, quítala del archivo .env del servidor.</span>' : `<input type="password" id="ll-${esc(l.nombre)}" autocomplete="off" placeholder="${l.configurada ? "Pega una llave nueva para reemplazarla" : "Pega la llave"}" maxlength="200" ${L.disponible ? "" : "disabled"} aria-label="Llave de ${esc(l.titulo)}">
+      <button class="btn p sm" data-act="guardar-llave" data-nombre="${esc(l.nombre)}" ${L.disponible ? "" : "disabled"}>Guardar</button>${l.origen === "panel" ? `<button class="btn sm" data-act="borrar-llave" data-nombre="${esc(l.nombre)}">Quitar</button>` : ""}`}
+      ${l.configurada ? `<button class="btn sm" data-act="probar-llave" data-proveedor="${esc(l.proveedor)}">Probar</button>` : ""}</div>
+      ${l.actualizadoPor ? `<p class="mut">Cambiada por ${esc(l.actualizadoPor)}, ${esc(fecha(l.actualizadoEn))} ${esc(hora(l.actualizadoEn))}</p>` : ""}</div>`).join("")}</div>`;
+}
+
 function vistaConfiguracion() {
   if (!esAdmin()) return '<div class="vacio">Esta sección es solo para el administrador.</div>';
   const C = S.config;
@@ -169,6 +182,7 @@ function vistaConfiguracion() {
   return `<h3>Configuración</h3><p class="mut">Lo que se ajusta sin tocar código. Los cambios rigen desde el siguiente análisis. Si un valor está fijado en el archivo .env del servidor, ese manda.</p>
     ${C.agenteRemoto ? '<div class="aviso" role="status"><b>Agente remoto:</b> el agente corre en otra máquina (AGENTE_URL). Los modelos y los prompts de aquí solo afectan al agente local; el remoto se configura en su servidor.</div>' : ""}
     ${S.configMsg ? `<div class="aviso" role="status">${esc(S.configMsg)}</div>` : ""}
+    <h4>Llaves de los modelos</h4>${vistaLlaves(C.llaves)}
     <h4>Modelos y parámetros</h4><div class="form">${parametros}</div>
     <h4>Prompts del agente</h4><p class="mut">Cada cambio queda como versión nueva con su huella; en el Dashboard se compara cómo rinde cada versión.</p>${prompts}`;
 }
@@ -450,6 +464,9 @@ const ACCIONES = {
   configuracion: async () => { if (!esAdmin()) return; S.vista = "configuracion"; S.sid = null; E = null; S.error = ""; S.configMsg = ""; S.config = null; render(); try { S.config = await api("/api/configuracion?usuario=" + encodeURIComponent(S.user)); } catch (e) { S.error = e.message; } render(); },
   "guardar-param": async (d) => cambiarConfig("/api/configuracion/parametro", { clave: d.clave, valor: $("par-" + d.clave).value }, "✓ Guardado. Rige desde el siguiente análisis."),
   "defecto-param": async (d) => cambiarConfig("/api/configuracion/parametro", { clave: d.clave, valor: "" }, "✓ Volvió al valor por defecto."),
+  "guardar-llave": async (d) => { const i = $("ll-" + d.nombre); const v = i.value; i.value = ""; S.prueba = null; await cambiarConfig("/api/configuracion/llave", { nombre: d.nombre, valor: v }, "✓ Llave guardada (cifrada)."); },
+  "borrar-llave": async (d) => { S.prueba = null; await cambiarConfig("/api/configuracion/llave", { nombre: d.nombre, valor: "" }, "✓ Llave quitada."); },
+  "probar-llave": async (d) => { S.error = ""; S.prueba = { proveedor: d.proveedor, ok: true, mensaje: "Probando…" }; render(); try { S.prueba = { proveedor: d.proveedor, ...(await api("/api/configuracion/probar", { proveedor: d.proveedor, usuarioId: S.user })) }; } catch (e) { S.prueba = { proveedor: d.proveedor, ok: false, mensaje: e.message }; } render(); },
   "guardar-prompt": async (d) => cambiarConfig("/api/configuracion/prompt", { nombre: d.nombre, texto: $("pr-" + d.nombre).value }, "✓ Versión nueva guardada y activa."),
   "activar-prompt": async (d) => cambiarConfig("/api/configuracion/prompt/activar", { nombre: d.nombre, versionId: d.id ? Number(d.id) : null }, d.id ? "✓ Versión activada." : "✓ Se restauró el original."),
   catalogo: async () => { S.vista = "catalogo"; S.sid = null; E = null; S.error = ""; S.catalogo = null; render(); try { S.catalogo = await api("/api/catalogo"); } catch (e) { S.error = e.message; } render(); },
