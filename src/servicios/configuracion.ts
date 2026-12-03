@@ -96,7 +96,7 @@ export function guardarParametro(db: Db, a: { clave: string; valor: string | nul
 }
 
 function validarPrompt(nombre: string, texto: string): asserts nombre is NombrePrompt {
-  if (!(nombre in PROMPTS_EDITABLES)) throw new Error(`No existe el prompt «${nombre}»`);
+  if (!Object.hasOwn(PROMPTS_EDITABLES, nombre)) throw new Error(`No existe el prompt «${nombre}»`);
   if (texto.length < 40) throw new Error("Las reglas deben tener al menos 40 caracteres");
   if (texto.length > 8000) throw new Error("Las reglas no pueden superar 8000 caracteres");
   if (/<\s*\/?\s*cotizacion/i.test(texto)) throw new Error("Las reglas no pueden contener la etiqueta <cotizacion>: es la que separa los datos del proveedor");
@@ -120,7 +120,8 @@ export function guardarPrompt(db: Db, a: { nombre: NombrePrompt; texto: string; 
 /** Activa una versión guardada, o el original del código con versionId null. */
 export function activarPrompt(db: Db, a: { nombre: NombrePrompt; versionId: number | null; usuarioId: string }): void {
   exigirAdmin(db, a.usuarioId);
-  if (!(a.nombre in PROMPTS_EDITABLES)) throw new Error(`No existe el prompt «${a.nombre}»`);
+  if (!Object.hasOwn(PROMPTS_EDITABLES, a.nombre)) throw new Error(`No existe el prompt «${a.nombre}»`);
+  if (a.versionId !== null && !Number.isInteger(a.versionId)) throw new Error("No existe esa versión de este prompt");
   if (a.versionId !== null && !uno(db, "SELECT 1 FROM prompt_version WHERE id=? AND nombre=?", a.versionId, a.nombre)) throw new Error("No existe esa versión de este prompt");
   ejecutar(db, "INSERT OR REPLACE INTO prompt_activo(nombre, version_id, cambiado_por, cambiado_en) VALUES (?,?,?,?)", a.nombre, a.versionId, a.usuarioId, new Date().toISOString());
 }
