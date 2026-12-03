@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="token" content="__TOKEN__">
+<title>Compras Inteligentes · Cotizaciones y Abastecimiento</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+<div class="app">
+<aside class="nav" aria-label="Menú principal">
+  <div class="marca"><b>Compras Inteligentes</b><span>Cotizaciones y Abastecimiento</span></div>
+  <h6>Compras</h6>
+  <div id="menu"></div>
+  <details class="ruta"><summary>Próximamente (aún no disponible)</summary>
+    <span class="pronto" aria-disabled="true">Proveedores (homologación)<b class="tbd">TBD</b></span>
+    <span class="pronto" aria-disabled="true">Catálogo maestro de ítems<b class="tbd">TBD</b></span>
+    <span class="pronto" aria-disabled="true">Presupuesto y centros de costo<b class="tbd">TBD</b></span>
+    <span class="pronto" aria-disabled="true">Recepción y conciliación de 3 vías<b class="tbd">TBD</b></span>
+  </details>
+</aside>
+<main>
+  <div class="top"><button class="btn sm" id="volver" data-act="lista" hidden>← Solicitudes</button><h1 id="titulo">Cargando…</h1><span id="estado"></span><span class="sp"></span>
+    <label class="mut" for="usr">Usuario (demostración):</label><select id="usr" data-chg="usuario" aria-label="Usuario actual"></select></div>
+  <div id="error" role="alert"></div>
+  <div class="stepper" id="stepper"></div>
+  <div class="paso" id="paso" hidden></div>
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <div class="cuerpo" id="cuerpo"><div class="pane" id="pane"></div><aside class="lado" id="lado"></aside></div>
+</main>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>

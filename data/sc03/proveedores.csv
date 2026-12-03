@@ -1,0 +1,4 @@
+id,razon_social,contacto,correo,plazo_entrega,forma_pago
+A,Abastos del Norte S.A.C.,Carmen Vega,ventas@abastos-norte.example.com,72 horas,Crédito 30 días
+B,Proveedora Miraflores E.I.R.L.,Diego Ramos,cotizaciones@proveedora-miraflores.example.com,24 horas,Contado
+C,Insumos Surco S.A.C.,Elena Torres,ventas@insumos-surco.example.com,48 horas,Crédito 15 días

@@ -1,0 +1,31 @@
+{
+  "name": "cotizador-compras-agentico",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Cotizador de compras con un agente de IA: lee cotizaciones, el código calcula la compra de menor costo y una persona aprueba",
+  "scripts": {
+    "analizar": "tsx src/cli.ts analizar",
+    "estado": "tsx src/cli.ts estado",
+    "decidir": "tsx src/cli.ts decidir",
+    "aprobar": "tsx src/cli.ts aprobar",
+    "historial": "tsx src/cli.ts historial",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "servidor": "tsx src/servidor/main.ts",
+    "evaluar": "tsx src/agente/evaluar-main.ts",
+    "agente": "tsx src/agente/main.ts"
+  },
+  "dependencies": {
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

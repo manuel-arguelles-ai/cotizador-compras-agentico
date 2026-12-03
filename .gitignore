@@ -1,0 +1,8 @@
+node_modules/
+.env
+.env.*
+!.env.example
+salida/
+# Caso propio: sus archivos nunca se suben (ver data/sc01/README.md)
+data/sc01/*
+!data/sc01/README.md
