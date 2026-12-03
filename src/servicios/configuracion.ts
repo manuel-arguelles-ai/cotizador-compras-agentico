@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { fijarPrompts, PROMPTS_EDITABLES, type NombrePrompt } from "../agente/index.js";
+import { armarPrompt, COMPONENTES, fijarPrompts, partesDelPrompt, PROMPTS_EDITABLES, validarComponentes, type Componentes, type NombrePrompt } from "../agente/index.js";
 import { ejecutar, enTransaccion, todos, uno, type Db } from "../db/db.js";
 import { esAdmin } from "./comprador.js";
 import { definidaEnEntorno, ponerDesdePanel } from "./entorno-panel.js";
@@ -11,10 +11,12 @@ import { llavesDescifradas, LLAVES } from "./llaves.js";
  * si no, el valor por defecto. Solo se pueden cambiar los parámetros de esta lista: las URL de los proveedores quedan
  * fuera a propósito (cambiarlas podría mandar las claves a otro servidor).
  */
-interface Parametro { clave: string; titulo: string; descripcion: string; defecto: string; validar: (v: string) => string }
+type Grupo = "modelos" | "avisos" | "avanzado";
+type Tipo = "lista" | "modelo" | "fraccion" | "segundos";
+interface Parametro { clave: string; titulo: string; descripcion: string; defecto: string; validar: (v: string) => string; grupo: Grupo; tipo: Tipo; proveedor?: string }
 
-const PROVEEDORES_TEXTO = ["deepseek", "groq", "gemini"];
-const PROVEEDORES_VISION = ["gemini", "groq"];
+export const PROVEEDORES_TEXTO = ["deepseek", "groq", "gemini"];
+export const PROVEEDORES_VISION = ["gemini", "groq"];
 
 function listaDe(permitidos: string[]) {
   return (v: string) => {
@@ -42,15 +44,15 @@ const segundos = (v: string) => {
 };
 
 export const PARAMETROS: Parametro[] = [
-  { clave: "LLM", titulo: "Modelos de texto, en orden de respaldo", descripcion: "Si el primero falla, responde el siguiente. Vacío: se arma solo con las claves que haya (DeepSeek → Groq → Gemini).", defecto: "", validar: listaDe(PROVEEDORES_TEXTO) },
-  { clave: "LLM_VISION", titulo: "Modelos de visión, en orden de respaldo", descripcion: "Quién lee las cotizaciones en imagen. Vacío: Gemini y luego Groq, según sus claves.", defecto: "", validar: listaDe(PROVEEDORES_VISION) },
-  { clave: "DEEPSEEK_MODEL", titulo: "Modelo de DeepSeek", descripcion: "Nombre del modelo en la API de DeepSeek.", defecto: "deepseek-flash", validar: modelo },
-  { clave: "GROQ_MODEL", titulo: "Modelo de texto de Groq", descripcion: "Nombre del modelo de texto en Groq.", defecto: "openai/gpt-oss-120b", validar: modelo },
-  { clave: "GROQ_VISION_MODEL", titulo: "Modelo de visión de Groq", descripcion: "Respaldo para leer imágenes.", defecto: "qwen/qwen3.8-27b", validar: modelo },
-  { clave: "GEMINI_MODEL", titulo: "Modelo de Gemini", descripcion: "Lee imágenes y es el último respaldo de texto.", defecto: "gemini-flash-lite-latest", validar: modelo },
-  { clave: "GEMINI_TIMEOUT_S", titulo: "Tiempo máximo de Gemini (segundos)", descripcion: "Pasado este tiempo, se prueba el siguiente proveedor.", defecto: "60", validar: segundos },
-  { clave: "UMBRAL_PRECIO_ANOMALO", titulo: "Umbral de precio anómalo", descripcion: "Una oferta por debajo de esta fracción de la mediana de las demás no entra a la compra y se avisa.", defecto: "0.5", validar: fraccion },
-  { clave: "UMBRAL_DESCARTE_MASIVO", titulo: "Umbral de descarte masivo", descripcion: "Si el agente descarta o deja en duda esta fracción de las líneas o más, se avisa.", defecto: "0.4", validar: fraccion },
+  { clave: "LLM", grupo: "modelos", tipo: "lista", titulo: "Modelos de texto, en orden de respaldo", descripcion: "Si el primero falla, responde el siguiente. Vacío: se arma solo con las llaves que haya (DeepSeek → Groq → Gemini).", defecto: "", validar: listaDe(PROVEEDORES_TEXTO) },
+  { clave: "LLM_VISION", grupo: "modelos", tipo: "lista", titulo: "Modelos de visión, en orden de respaldo", descripcion: "Quién lee las cotizaciones en imagen. Vacío: Gemini y luego Groq, según sus llaves.", defecto: "", validar: listaDe(PROVEEDORES_VISION) },
+  { clave: "DEEPSEEK_MODEL", grupo: "modelos", tipo: "modelo", proveedor: "deepseek", titulo: "Modelo de DeepSeek", descripcion: "Nombre del modelo en la API de DeepSeek.", defecto: "deepseek-flash", validar: modelo },
+  { clave: "GROQ_MODEL", grupo: "modelos", tipo: "modelo", proveedor: "groq", titulo: "Modelo de texto de Groq", descripcion: "Nombre del modelo de texto en Groq.", defecto: "openai/gpt-oss-120b", validar: modelo },
+  { clave: "GROQ_VISION_MODEL", grupo: "modelos", tipo: "modelo", proveedor: "groq-vision", titulo: "Modelo de visión de Groq", descripcion: "Respaldo para leer imágenes.", defecto: "qwen/qwen3.8-27b", validar: modelo },
+  { clave: "GEMINI_MODEL", grupo: "modelos", tipo: "modelo", proveedor: "gemini", titulo: "Modelo de Google Gemini", descripcion: "Lee imágenes y es el último respaldo de texto.", defecto: "gemini-flash-lite-latest", validar: modelo },
+  { clave: "UMBRAL_PRECIO_ANOMALO", grupo: "avisos", tipo: "fraccion", titulo: "Precio sospechosamente bajo", descripcion: "Una oferta por debajo de este porcentaje del precio típico de las demás no entra a la compra y se avisa.", defecto: "0.5", validar: fraccion },
+  { clave: "UMBRAL_DESCARTE_MASIVO", grupo: "avisos", tipo: "fraccion", titulo: "Demasiadas líneas descartadas", descripcion: "Si el asistente descarta o deja en duda este porcentaje de las líneas o más, se avisa para revisar.", defecto: "0.4", validar: fraccion },
+  { clave: "GEMINI_TIMEOUT_S", grupo: "avanzado", tipo: "segundos", titulo: "Tiempo máximo de espera de Google Gemini", descripcion: "Pasado este tiempo, se prueba el siguiente modelo.", defecto: "60", validar: segundos },
 ];
 
 
@@ -58,29 +60,50 @@ function exigirAdmin(db: Db, usuarioId: string) {
   if (!esAdmin(db, usuarioId)) throw new Error("Solo el administrador puede cambiar la configuración");
 }
 
-export interface ParametroVisible { clave: string; titulo: string; descripcion: string; valor: string; defecto: string; origen: "entorno" | "panel" | "defecto"; actualizadoPor: string | null; actualizadoEn: string | null }
-export interface VersionPrompt { id: number; huella: string; texto: string; creadoPor: string; creadoEn: string }
-export interface PromptVisible { nombre: NombrePrompt; titulo: string; descripcion: string; original: string; texto: string; activaId: number | null; versiones: VersionPrompt[] }
+export interface ParametroVisible { clave: string; titulo: string; descripcion: string; grupo: Grupo; tipo: Tipo; proveedor: string | null; valor: string; defecto: string; origen: "entorno" | "panel" | "defecto"; actualizadoPor: string | null; actualizadoEn: string | null }
+export interface VersionPrompt { id: number; huella: string; componentes: Componentes; nota: string | null; creadoPor: string; creadoEn: string }
+export interface PromptVisible { nombre: NombrePrompt; titulo: string; descripcion: string; original: Componentes; componentes: Componentes; huellaOriginal: string; partesSistema: { clave: string; titulo: string; texto: string }[]; activaId: number | null; versiones: VersionPrompt[] }
+/** Una lista de modelos en orden de respaldo: la personalizada o, si no hay, la automática (los que tienen llave). */
+export interface ListaModelos { clave: "LLM" | "LLM_VISION"; permitidos: string[]; orden: string[]; automatico: boolean; fijado: boolean; conLlave: string[] }
 
-export function listarConfiguracion(db: Db): { parametros: ParametroVisible[]; prompts: PromptVisible[] } {
+const VAR_LLAVE: Record<string, string> = { deepseek: "DEEPSEEK_API_KEY", groq: "GROQ_API_KEY", gemini: "GEMINI_API_KEY" };
+const tieneLlave = (p: string) => Boolean(process.env[VAR_LLAVE[p]!]?.trim());
+const huellaDe = (nombre: NombrePrompt, c: Componentes) => createHash("sha256").update(armarPrompt(nombre, c)).digest("hex").slice(0, 12);
+
+/** Las versiones guardadas antes de D32 eran solo el texto de las reglas: se leen como el paso a paso del original. */
+function componentesDe(nombre: NombrePrompt, texto: string): Componentes {
+  const original = PROMPTS_EDITABLES[nombre].original;
+  try { const c = JSON.parse(texto); if (c && typeof c === "object" && typeof c.pasos === "string") return { ...original, ...c }; } catch { /* versión antigua */ }
+  return { ...original, pasos: texto };
+}
+
+export function listarConfiguracion(db: Db): { parametros: ParametroVisible[]; prompts: PromptVisible[]; modelos: { texto: ListaModelos; vision: ListaModelos }; componentes: typeof COMPONENTES } {
   const guardados = new Map(todos<{ clave: string; valor: string; nombre: string; actualizado_en: string }>(db,
     "SELECT p.clave, p.valor, u.nombre, p.actualizado_en FROM parametro p JOIN usuario u ON u.id=p.actualizado_por").map((r) => [r.clave, r]));
   const parametros = PARAMETROS.map((p): ParametroVisible => {
     const g = guardados.get(p.clave);
     const origen = definidaEnEntorno(p.clave) ? "entorno" : g ? "panel" : "defecto";
     const valor = origen === "entorno" ? process.env[p.clave]!.trim() : g ? g.valor : p.defecto;
-    return { clave: p.clave, titulo: p.titulo, descripcion: p.descripcion, valor, defecto: p.defecto, origen, actualizadoPor: g?.nombre ?? null, actualizadoEn: g?.actualizado_en ?? null };
+    return { clave: p.clave, titulo: p.titulo, descripcion: p.descripcion, grupo: p.grupo, tipo: p.tipo, proveedor: p.proveedor ?? null, valor, defecto: p.defecto, origen, actualizadoPor: g?.nombre ?? null, actualizadoEn: g?.actualizado_en ?? null };
   });
   const prompts = (Object.keys(PROMPTS_EDITABLES) as NombrePrompt[]).map((nombre): PromptVisible => {
     const activa = uno<{ version_id: number | null }>(db, "SELECT version_id FROM prompt_activo WHERE nombre=?", nombre);
-    const versiones = todos<{ id: number; huella: string; texto: string; nombre_u: string; creado_en: string }>(db,
-      "SELECT v.id, v.huella, v.texto, u.nombre nombre_u, v.creado_en FROM prompt_version v JOIN usuario u ON u.id=v.creado_por WHERE v.nombre=? ORDER BY v.id DESC", nombre)
-      .map((v) => ({ id: v.id, huella: v.huella, texto: v.texto, creadoPor: v.nombre_u, creadoEn: v.creado_en }));
+    const versiones = todos<{ id: number; huella: string; texto: string; nota: string | null; nombre_u: string; creado_en: string }>(db,
+      "SELECT v.id, v.huella, v.texto, v.nota, u.nombre nombre_u, v.creado_en FROM prompt_version v JOIN usuario u ON u.id=v.creado_por WHERE v.nombre=? ORDER BY v.id DESC", nombre)
+      .map((v): VersionPrompt => ({ id: v.id, huella: v.huella, componentes: componentesDe(nombre, v.texto), nota: v.nota, creadoPor: v.nombre_u, creadoEn: v.creado_en }));
     const activaId = activa?.version_id ?? null;
     const p = PROMPTS_EDITABLES[nombre];
-    return { nombre, titulo: p.titulo, descripcion: p.descripcion, original: p.original, texto: versiones.find((v) => v.id === activaId)?.texto ?? p.original, activaId, versiones };
+    return { nombre, titulo: p.titulo, descripcion: p.descripcion, original: p.original, huellaOriginal: huellaDe(nombre, p.original),
+      partesSistema: partesDelPrompt(nombre).filter((x) => x.tipo === "sistema").map(({ clave, titulo, texto }) => ({ clave, titulo, texto })),
+      componentes: versiones.find((v) => v.id === activaId)?.componentes ?? p.original, activaId, versiones };
   });
-  return { parametros, prompts };
+  const lista = (clave: "LLM" | "LLM_VISION", permitidos: string[]): ListaModelos => {
+    const p = parametros.find((x) => x.clave === clave)!;
+    const conLlave = permitidos.filter(tieneLlave);
+    const personal = p.valor.split(",").map((x) => x.trim()).filter(Boolean);
+    return { clave, permitidos, conLlave, fijado: p.origen === "entorno", automatico: personal.length === 0, orden: personal.length ? personal : conLlave };
+  };
+  return { parametros, prompts, modelos: { texto: lista("LLM", PROVEEDORES_TEXTO), vision: lista("LLM_VISION", PROVEEDORES_VISION) }, componentes: COMPONENTES };
 }
 
 /** Guarda (o, con valor null o vacío, quita) un parámetro. Valida el valor y no permite pisar lo que fija el entorno. */
@@ -95,24 +118,32 @@ export function guardarParametro(db: Db, a: { clave: string; valor: string | nul
   ejecutar(db, "INSERT OR REPLACE INTO parametro(clave, valor, actualizado_por, actualizado_en) VALUES (?,?,?,?)", p.clave, valor, a.usuarioId, new Date().toISOString());
 }
 
-function validarPrompt(nombre: string, texto: string): asserts nombre is NombrePrompt {
-  if (!Object.hasOwn(PROMPTS_EDITABLES, nombre)) throw new Error(`No existe el prompt «${nombre}»`);
-  if (texto.length < 40) throw new Error("Las reglas deben tener al menos 40 caracteres");
-  if (texto.length > 8000) throw new Error("Las reglas no pueden superar 8000 caracteres");
-  // Se revisa sobre el texto normalizado: el modelo lee igual «＜/cotizacion＞» (ancho completo) o con invisibles en medio.
-  const normal = texto.normalize("NFKC").replace(/[\p{Cc}\p{Cf}]/gu, "");
-  if (/<\s*\/?\s*cotizacion/i.test(normal)) throw new Error("Las reglas no pueden contener la etiqueta <cotizacion>: es la que separa los datos del proveedor");
+const exigirPrompt = (nombre: string): void => { if (!Object.hasOwn(PROMPTS_EDITABLES, nombre)) throw new Error(`No existe el prompt «${nombre}»`); };
+
+/** El prompt armado por partes, para la vista previa de un borrador (no guarda nada). */
+export function vistaPreviaPrompt(nombre: string, componentes: unknown) {
+  exigirPrompt(nombre);
+  const c = validarComponentes(componentes);
+  const partes = partesDelPrompt(nombre as NombrePrompt, c);
+  const texto = armarPrompt(nombre as NombrePrompt, c);
+  return { partes, caracteres: texto.length, tokensAprox: Math.ceil(texto.length / 4), huella: huellaDe(nombre as NombrePrompt, c) };
 }
 
-/** Guarda una versión nueva de las reglas de un prompt y la deja activa. */
-export function guardarPrompt(db: Db, a: { nombre: NombrePrompt; texto: string; usuarioId: string }): { id: number } {
+/**
+ * Guarda una versión nueva de las instrucciones (sus componentes editables) y la deja activa. La nota de cambio es
+ * obligatoria: dice por qué cambió, para quien revise el historial (D32). La huella es la del prompt armado completo.
+ */
+export function guardarPrompt(db: Db, a: { nombre: NombrePrompt; componentes: unknown; nota: string; usuarioId: string }): { id: number } {
   exigirAdmin(db, a.usuarioId);
-  const texto = a.texto.replace(/\r\n/g, "\n").trim();
-  validarPrompt(a.nombre, texto);
+  exigirPrompt(a.nombre);
+  const c = validarComponentes(a.componentes);
+  const nota = (a.nota ?? "").trim();
+  if (nota.length < 5) throw new Error("Escribe en la nota qué cambiaste y por qué (al menos 5 caracteres)");
+  if (nota.length > 300) throw new Error("La nota no puede superar 300 caracteres");
   return enTransaccion(db, () => {
     const ahora = new Date().toISOString();
-    const r = ejecutar(db, "INSERT INTO prompt_version(nombre, texto, huella, creado_por, creado_en) VALUES (?,?,?,?,?)",
-      a.nombre, texto, createHash("sha256").update(texto).digest("hex").slice(0, 12), a.usuarioId, ahora);
+    const r = ejecutar(db, "INSERT INTO prompt_version(nombre, texto, huella, nota, creado_por, creado_en) VALUES (?,?,?,?,?,?)",
+      a.nombre, JSON.stringify(c), huellaDe(a.nombre, c), nota, a.usuarioId, ahora);
     const id = Number(r.lastInsertRowid);
     ejecutar(db, "INSERT OR REPLACE INTO prompt_activo(nombre, version_id, cambiado_por, cambiado_en) VALUES (?,?,?,?)", a.nombre, id, a.usuarioId, ahora);
     return { id };
@@ -122,7 +153,7 @@ export function guardarPrompt(db: Db, a: { nombre: NombrePrompt; texto: string; 
 /** Activa una versión guardada, o el original del código con versionId null. */
 export function activarPrompt(db: Db, a: { nombre: NombrePrompt; versionId: number | null; usuarioId: string }): void {
   exigirAdmin(db, a.usuarioId);
-  if (!Object.hasOwn(PROMPTS_EDITABLES, a.nombre)) throw new Error(`No existe el prompt «${a.nombre}»`);
+  exigirPrompt(a.nombre);
   if (a.versionId !== null && !Number.isInteger(a.versionId)) throw new Error("No existe esa versión de este prompt");
   if (a.versionId !== null && !uno(db, "SELECT 1 FROM prompt_version WHERE id=? AND nombre=?", a.versionId, a.nombre)) throw new Error("No existe esa versión de este prompt");
   ejecutar(db, "INSERT OR REPLACE INTO prompt_activo(nombre, version_id, cambiado_por, cambiado_en) VALUES (?,?,?,?)", a.nombre, a.versionId, a.usuarioId, new Date().toISOString());
@@ -139,8 +170,8 @@ export function aplicarConfiguracion(db: Db): void {
   // Las llaves cifradas del panel (D31): si no se pueden descifrar, simplemente no se aplican.
   const llaves = llavesDescifradas(db);
   for (const l of LLAVES) ponerDesdePanel(l.nombre, llaves.get(l.nombre));
-  const activos: Partial<Record<NombrePrompt, string>> = {};
+  const activos: Partial<Record<NombrePrompt, Componentes>> = {};
   for (const r of todos<{ nombre: NombrePrompt; texto: string }>(db,
-    "SELECT a.nombre, v.texto FROM prompt_activo a JOIN prompt_version v ON v.id=a.version_id")) activos[r.nombre] = r.texto;
+    "SELECT a.nombre, v.texto FROM prompt_activo a JOIN prompt_version v ON v.id=a.version_id")) activos[r.nombre] = componentesDe(r.nombre, r.texto);
   fijarPrompts(activos);
 }

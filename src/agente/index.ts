@@ -6,7 +6,13 @@ import { crearAgenteRemoto } from "./remoto.js";
 export type { Agente, Etapa, Imagen, Llamada } from "./puerto.js";
 export type { Llm } from "./llm.js";
 export { ErrorDelAgente } from "./puerto.js";
-export { fijarPrompts, PROMPTS_EDITABLES, type NombrePrompt } from "./prompts.js";
+export { armarPrompt, COMPONENTES, componentesVigentes, fijarPrompts, partesDelPrompt, PROMPTS_EDITABLES, validarComponentes, type Componentes, type NombrePrompt } from "./prompts.js";
+export type { Prueba } from "./evaluacion/probar.js";
+import { probarBorrador } from "./evaluacion/probar.js";
+import type { Componentes, NombrePrompt } from "./prompts.js";
+
+/** Prueba un borrador de instrucciones con los modelos configurados (agente local), frente a la versión activa (D32). */
+export const probarInstrucciones = (nombre: NombrePrompt, borrador: Componentes) => probarBorrador(crearLlm(), nombre, borrador);
 export { probarProveedor } from "./llm.js";
 
 /**

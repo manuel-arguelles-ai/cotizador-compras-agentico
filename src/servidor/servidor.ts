@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { todos, uno, type Db } from "../db/db.js";
 import { construirInforme, ordenMarkdown } from "../informe.js";
 import type { Herramientas } from "../lectura/herramientas.js";
-import { comoAgente, crearAgente, ErrorDelAgente, probarProveedor, type Agente, type Llm } from "../agente/index.js";
+import { comoAgente, crearAgente, ErrorDelAgente, probarInstrucciones, probarProveedor, PROMPTS_EDITABLES, validarComponentes, type Agente, type Llm, type NombrePrompt } from "../agente/index.js";
 import { aprobarOrden } from "../servicios/aprobacion.js";
 import { estadoSolicitud } from "../servicios/gold.js";
 import { crearSolicitud, sembrarEjemplos, SOLICITUD_DEMO } from "../servicios/base.js";
@@ -13,7 +13,7 @@ import { listarCatalogo } from "../servicios/catalogo.js";
 import { consumoDe } from "../servicios/uso.js";
 import { esAdmin, guardarComprador, obtenerComprador } from "../servicios/comprador.js";
 import { calcularDashboard } from "../servicios/metricas.js";
-import { activarPrompt, aplicarConfiguracion, guardarParametro, guardarPrompt, listarConfiguracion } from "../servicios/configuracion.js";
+import { activarPrompt, aplicarConfiguracion, guardarParametro, guardarPrompt, listarConfiguracion, vistaPreviaPrompt } from "../servicios/configuracion.js";
 import { guardarLlave, listarLlaves } from "../servicios/llaves.js";
 import { leerDocumento, mimeDe, registrarDocumento } from "../servicios/documentos.js";
 import { decidirEquivalencia, proponerEquivalencias } from "../servicios/equivalencias.js";
@@ -211,13 +211,29 @@ export function crearServidor(op: OpcionesServidor): { server: Server; token: st
         if (!["deepseek", "groq", "gemini"].includes(prov)) throw new ErrorHttp(400, "Proveedor desconocido");
         return json(res, 200, await probarProveedor(prov as "deepseek" | "groq" | "gemini"));
       }
+      const a400 = (e: unknown): never => { if (e instanceof ErrorHttp) throw e; throw new ErrorHttp(/administrador/.test((e as Error).message) ? 403 : 400, (e as Error).message); };
+      if (ruta === "/api/configuracion/prompt/vista-previa") {
+        if (!esAdmin(op.db, usuarioId)) throw new ErrorHttp(403, "Solo el administrador puede ver las instrucciones");
+        try { return json(res, 200, vistaPreviaPrompt(txt(cuerpo.nombre, "nombre"), cuerpo.componentes)); } catch (e) { return a400(e); }
+      }
+      if (ruta === "/api/configuracion/prompt/probar") {
+        // Prueba el borrador con los modelos reales contra el caso de ejemplo, junto con la versión activa (D32). Gasta tokens.
+        if (!esAdmin(op.db, usuarioId)) throw new ErrorHttp(403, "Solo el administrador puede probar las instrucciones");
+        if (process.env.AGENTE_URL?.trim()) throw new ErrorHttp(409, "El agente corre en otra máquina: las instrucciones se prueban allá");
+        const nombre = txt(cuerpo.nombre, "nombre");
+        if (!Object.hasOwn(PROMPTS_EDITABLES, nombre)) throw new ErrorHttp(400, `No existe el prompt «${nombre}»`);
+        let borrador;
+        try { borrador = validarComponentes(cuerpo.componentes); } catch (e) { return a400(e); }
+        try { return json(res, 200, await probarInstrucciones(nombre as NombrePrompt, borrador)); }
+        catch (e) { throw new ErrorHttp(502, `No se pudo probar con el modelo: ${(e as Error).message.slice(0, 200)}`); }
+      }
       try {
         if (ruta === "/api/configuracion/parametro") guardarParametro(op.db, { clave: txt(cuerpo.clave, "clave"), valor: typeof cuerpo.valor === "string" ? cuerpo.valor : null, usuarioId });
-        else if (ruta === "/api/configuracion/prompt") guardarPrompt(op.db, { nombre: txt(cuerpo.nombre, "nombre") as never, texto: typeof cuerpo.texto === "string" ? cuerpo.texto : "", usuarioId });
+        else if (ruta === "/api/configuracion/prompt") guardarPrompt(op.db, { nombre: txt(cuerpo.nombre, "nombre") as never, componentes: cuerpo.componentes, nota: typeof cuerpo.nota === "string" ? cuerpo.nota : "", usuarioId });
         else if (ruta === "/api/configuracion/llave") guardarLlave(op.db, { nombre: txt(cuerpo.nombre, "nombre"), valor: typeof cuerpo.valor === "string" ? cuerpo.valor : "", usuarioId });
         else if (ruta === "/api/configuracion/prompt/activar") activarPrompt(op.db, { nombre: txt(cuerpo.nombre, "nombre") as never, versionId: typeof cuerpo.versionId === "number" ? cuerpo.versionId : null, usuarioId });
         else throw new ErrorHttp(404, "Ruta no encontrada");
-      } catch (e) { if (e instanceof ErrorHttp) throw e; throw new ErrorHttp(/administrador/.test((e as Error).message) ? 403 : 400, (e as Error).message); }
+      } catch (e) { a400(e); }
       aplicarConfiguracion(op.db);
       return json(res, 200, configuracionVisible());
     }

@@ -148,43 +148,204 @@ function vistaDashboard() {
     <h4>Por versión de prompt</h4><p class="mut">La huella identifica el texto exacto que se envió al modelo: si alguien edita un prompt, aparece una huella nueva y se puede comparar.</p>${D.porPrompt.length ? sc(`<table><tr><th>Huella</th><th>Paso</th><th class="num">Llamadas</th><th class="num">Fallidas</th><th class="num">Reintentos</th></tr>${D.porPrompt.map((p) => `<tr><td><code>${esc(p.huella)}</code></td><td>${esc(p.etapa)}</td><td class="num">${n(p.llamadas)}</td><td class="num">${n(p.fallidas)}</td><td class="num">${n(p.reintentos)}</td></tr>`).join("")}</table>`) : '<div class="vacio">Todavía no hay llamadas al modelo.</div>'}`;
 }
 
-function vistaLlaves(L) {
-  if (!L) return "";
-  const estado = (l) => l.origen === "entorno" ? pill("fijada en el servidor", "amb") : l.configurada ? pill(`configurada · termina en …${l.ultimos4}`, "ok") : pill("sin llave", "gr");
-  return `<p class="mut">Se guardan cifradas y nunca se vuelven a mostrar: aquí solo ves si están configuradas y sus últimos 4 caracteres. «Probar» consulta la lista de modelos del proveedor y no gasta tokens.</p>
-    ${L.disponible ? "" : '<div class="aviso" role="status"><b>Para cargar llaves aquí</b>, el servidor necesita <code>CONFIG_CLAVE_MAESTRA</code> en su archivo .env (se genera con <code>openssl rand -hex 32</code>). Mientras tanto, las llaves se configuran en ese archivo.</div>'}
-    <div class="form">${L.llaves.map((l) => `<div class="card cfg"><label class="campo" for="ll-${esc(l.nombre)}">${esc(l.titulo)} ${estado(l)}</label>
-      ${S.prueba && S.prueba.proveedor === l.proveedor ? `<p class="${S.prueba.ok ? "ok-txt" : "razon"}">${esc(S.prueba.mensaje)}</p>` : ""}
-      <div class="fila">${l.origen === "entorno" ? '<span class="mut">Para cambiarla aquí, quítala del archivo .env del servidor.</span>' : `<input type="password" id="ll-${esc(l.nombre)}" autocomplete="off" placeholder="${l.configurada ? "Pega una llave nueva para reemplazarla" : "Pega la llave"}" maxlength="200" ${L.disponible ? "" : "disabled"} aria-label="Llave de ${esc(l.titulo)}">
-      <button class="btn p sm" data-act="guardar-llave" data-nombre="${esc(l.nombre)}" ${L.disponible ? "" : "disabled"}>Guardar</button>${l.origen === "panel" ? `<button class="btn sm" data-act="borrar-llave" data-nombre="${esc(l.nombre)}">Quitar</button>` : ""}`}
-      ${l.configurada ? `<button class="btn sm" data-act="probar-llave" data-proveedor="${esc(l.proveedor)}">Probar</button>` : ""}</div>
-      ${l.actualizadoPor ? `<p class="mut">Cambiada por ${esc(l.actualizadoPor)}, ${esc(fecha(l.actualizadoEn))} ${esc(hora(l.actualizadoEn))}</p>` : ""}</div>`).join("")}</div>`;
+// ---------- Configuración (D30, D31, D32): pestañas Modelos · Llaves · Parámetros · Instrucciones del asistente ----------
+const PROV = { deepseek: "DeepSeek", groq: "Groq", gemini: "Google Gemini" };
+const PROV_AYUDA = { deepseek: "Modelo principal de texto: barato y preciso leyendo cotizaciones.", groq: "Respaldo rápido de texto y de imágenes. La cuenta gratuita corta con mucha carga.", gemini: "Lee imágenes y es el último respaldo de texto." };
+/** Qué parámetro guarda el nombre del modelo de cada proveedor, según la lista. */
+const PARAM_MODELO = { texto: { deepseek: "DEEPSEEK_MODEL", groq: "GROQ_MODEL", gemini: "GEMINI_MODEL" }, vision: { gemini: "GEMINI_MODEL", groq: "GROQ_VISION_MODEL" } };
+const CFG_TABS = [["modelos", "Modelos"], ["llaves", "Llaves"], ["parametros", "Parámetros"], ["instrucciones", "Instrucciones del asistente"]];
+const cfgEstado = () => (S.cfg ||= { tab: "modelos", orden: {}, editModelo: "", llaveAbierta: "", confirmar: "", ok: {}, msg: "", prompt: "equivalencias", borr: {}, nota: {}, abiertos: {}, vista: null, prueba: {}, probando: "", diff: null });
+const param = (clave) => S.config.parametros.find((p) => p.clave === clave);
+const llaveDe = (prov) => S.config.llaves.llaves.find((l) => l.proveedor === prov);
+const conLlave = (prov) => { const l = llaveDe(prov); return !!l && l.configurada; };
+const candado = (t = "Fijado en el servidor") => `<span class="pill gr" title="Está definido en el archivo .env del servidor, que manda sobre el panel. Para cambiarlo desde aquí, hay que quitarlo de ese archivo.">🔒 ${esc(t)}</span>`;
+const quien = (por, en) => (por ? `<span class="mut">Cambiado por ${esc(por)}, ${esc(fecha(en))} ${esc(hora(en))}</span>` : "");
+
+function estadoLlave(prov) {
+  const l = llaveDe(prov);
+  if (!l) return "";
+  if (l.origen === "entorno") return pill("✓ llave en el servidor", "ok");
+  return l.configurada ? pill("✓ con llave", "ok") : `<span class="pill amb" title="Sin llave, este modelo se salta y responde el siguiente.">sin llave · se omite</span>`;
+}
+
+function filaModelo(tipo, prov, i, n, editable) {
+  const pm = param(PARAM_MODELO[tipo][prov]);
+  const C = cfgEstado();
+  const editando = C.editModelo === pm.clave;
+  const btn = (act, txt, aria, dis) => `<button class="btn ic sm" data-act="${act}" data-tipo="${tipo}" data-i="${i}" aria-label="${esc(aria)}" ${dis ? "disabled" : ""}>${txt}</button>`;
+  return `<li class="mfila">
+    <span class="pos ${i === 0 ? "prin" : ""}">${i === 0 ? "Principal" : `Respaldo ${i}`}</span>
+    <div class="mcuerpo"><div><b>${esc(PROV[prov] || prov)}</b> ${estadoLlave(prov)}</div>
+      ${editando ? `<div class="fila"><input type="text" id="mod-${esc(pm.clave)}" value="${esc(pm.valor)}" maxlength="80" aria-label="Nombre del modelo de ${esc(PROV[prov])}"><button class="btn p sm" data-act="guardar-modelo" data-clave="${esc(pm.clave)}">Guardar</button><button class="btn sm" data-act="editar-modelo" data-clave="">Cancelar</button></div><p class="mut ayuda">Tal como lo nombra el proveedor en su API. Recomendado: <code>${esc(pm.defecto)}</code>.</p>`
+      : `<div class="mut">Modelo <code>${esc(pm.valor)}</code> ${pm.origen === "entorno" ? candado() : `<button class="enlace" data-act="editar-modelo" data-clave="${esc(pm.clave)}">Cambiar</button>${pm.origen === "panel" ? ` · <button class="enlace" data-act="defecto-param" data-clave="${esc(pm.clave)}">Volver al recomendado</button>` : ""}`}</div>`}
+    </div>
+    ${editable ? `<div class="macc">${btn("mod-subir", "↑", `Subir ${PROV[prov]}`, i === 0)}${btn("mod-bajar", "↓", `Bajar ${PROV[prov]}`, i === n - 1)}${btn("mod-quitar", "✕", `Quitar ${PROV[prov]} de la lista`)}</div>` : ""}
+  </li>`;
+}
+
+function listaModelos(tipo) {
+  const L = S.config.modelos[tipo], C = cfgEstado();
+  const borrador = C.orden[tipo];
+  const orden = borrador || L.orden;
+  const titulo = tipo === "texto" ? "Modelos de texto" : "Modelos de visión (cotizaciones en imagen)";
+  const que = tipo === "texto" ? "Leen las cotizaciones y proponen las equivalencias." : "Leen las fotos y los PDF escaneados.";
+  const estado = L.fijado ? candado() : borrador ? pill("cambios sin guardar", "amb") : L.automatico ? `<span class="pill gr" title="No elegiste un orden: se usan, en el orden recomendado, los que tienen llave.">Automático</span>` : pill("Orden personalizado", "az");
+  const faltan = L.permitidos.filter((p) => !orden.includes(p));
+  const avisos = [];
+  if (!orden.some(conLlave)) avisos.push(`<b>Ningún modelo de esta lista tiene llave:</b> ${tipo === "texto" ? "el asistente no podrá leer cotizaciones" : "las imágenes no se podrán leer"}. Cárgala en la pestaña Llaves.`);
+  else if (orden.filter(conLlave).length === 1) avisos.push(`<b>Sin respaldo:</b> si ${esc(PROV[orden.find(conLlave)])} falla, el análisis se detiene. Agrega otro modelo con llave.`);
+  const editable = !L.fijado;
+  return `<section class="cfgsec"><div class="cab"><h4>${titulo}</h4>${estado}</div>
+    <p class="mut ayuda">${que} Si el principal falla, responde el siguiente.</p>
+    ${avisos.map((a) => `<div class="aviso" role="status">${a}</div>`).join("")}
+    ${orden.length ? `<ol class="mlista">${orden.map((p, i) => filaModelo(tipo, p, i, orden.length, editable)).join("")}</ol>` : `<div class="vacio">Lista vacía: al guardar se usará el orden automático.</div>`}
+    ${editable ? `<div class="fila">${faltan.length ? `<label class="mut" for="add-${tipo}">＋ Agregar modelo</label><select id="add-${tipo}" data-chg="mod-agregar" data-tipo="${tipo}"><option value="">Elegir…</option>${faltan.map((p) => `<option value="${p}">${esc(PROV[p])}</option>`).join("")}</select>` : ""}
+      <span class="sp"></span>${borrador ? `<button class="btn sm" data-act="mod-descartar" data-tipo="${tipo}">Descartar</button><button class="btn p sm" data-act="mod-guardar" data-tipo="${tipo}">Guardar orden</button>` : !L.automatico ? `<button class="btn sm" data-act="mod-auto" data-tipo="${tipo}">Volver al automático</button>` : ""}</div>`
+      : `<p class="mut ayuda">Este orden está fijado en el archivo .env del servidor (${tipo === "texto" ? "LLM" : "LLM_VISION"}). Para cambiarlo desde aquí, hay que quitarlo de ese archivo.</p>`}
+  </section>`;
+}
+
+function tabLlaves() {
+  const L = S.config.llaves, C = cfgEstado();
+  const filas = L.llaves.map((l) => {
+    const prueba = S.prueba && S.prueba.proveedor === l.proveedor ? `<p class="${S.prueba.ok ? "ok-txt" : "razon"}" role="status">${S.prueba.ok ? "✓ " : ""}${esc(S.prueba.mensaje)}</p>` : "";
+    const abierta = C.llaveAbierta === l.nombre;
+    const conf = C.confirmar === "quitar:" + l.nombre;
+    const acciones = l.origen === "entorno" ? "" : conf
+      ? `<span class="mut">¿Quitar la llave de ${esc(l.titulo)}?</span><button class="btn sm" data-act="confirmar" data-k="">No</button><button class="btn sm peligro" data-act="borrar-llave" data-nombre="${esc(l.nombre)}">Sí, quitar</button>`
+      : `${!abierta ? `<button class="btn sm" data-act="abrir-llave" data-nombre="${esc(l.nombre)}" ${L.disponible ? "" : "disabled"}>${l.configurada ? "Reemplazar" : "Agregar llave"}</button>` : ""}${l.origen === "panel" ? `<button class="btn sm" data-act="confirmar" data-k="quitar:${esc(l.nombre)}">Quitar</button>` : ""}`;
+    return `<div class="lfila"><div class="lcab"><div class="lnom"><b>${esc(PROV[l.proveedor] || l.titulo)}</b><span class="mut">${esc(PROV_AYUDA[l.proveedor] || "")}</span></div>
+      <div class="lest">${l.origen === "entorno" ? pill("✓ en el servidor", "ok") : l.configurada ? pill(`✓ configurada · …${l.ultimos4}`, "ok") : pill("sin llave", "gr")}</div>
+      <div class="lacc">${l.configurada ? `<button class="btn sm" data-act="probar-llave" data-proveedor="${esc(l.proveedor)}">Probar</button>` : ""}${acciones}</div></div>
+      ${abierta ? `<div class="fila"><input type="password" id="ll-${esc(l.nombre)}" autocomplete="off" placeholder="Pega aquí la llave de ${esc(PROV[l.proveedor])}" maxlength="200" aria-label="Llave de ${esc(PROV[l.proveedor])}"><button class="btn p sm" data-act="guardar-llave" data-nombre="${esc(l.nombre)}">Guardar</button><button class="btn sm" data-act="abrir-llave" data-nombre="">Cancelar</button></div>` : ""}
+      ${prueba}${l.origen === "entorno" ? `<details class="mut ayuda"><summary>¿Cómo cambiarla?</summary>Esta llave está en el archivo .env del servidor, que manda sobre el panel. Para manejarla desde aquí, pide que la quiten de ese archivo.</details>` : l.actualizadoPor ? `<p class="ayuda">${quien(l.actualizadoPor, l.actualizadoEn)}</p>` : ""}</div>`;
+  }).join("");
+  return `<p class="mut ayuda">Cada proveedor de modelos pide una llave para usar su servicio. Se guardan cifradas y nunca se vuelven a mostrar: aquí solo ves si están y sus últimos 4 caracteres. «Probar» confirma que la llave funciona sin gastar saldo.</p>
+    ${L.disponible ? "" : `<div class="aviso" role="status"><b>Para cargar llaves desde aquí</b>, el servidor necesita una clave maestra. Quien administre el servidor debe agregar al archivo .env la línea que genera este comando y reiniciarlo:<pre class="cmd">echo "CONFIG_CLAVE_MAESTRA=$(openssl rand -hex 32)" >> .env</pre></div>`}
+    <div class="cfgsec">${filas}</div>`;
+}
+
+function filaParametro(p) {
+  const C = cfgEstado();
+  const pct = p.tipo === "fraccion";
+  const valor = pct ? String(Math.round(Number(p.valor) * 100)) : p.valor;
+  const unidad = pct ? "%" : p.tipo === "segundos" ? "s" : "";
+  const fijo = p.origen === "entorno";
+  const recomendado = pct ? Math.round(Number(p.defecto) * 100) + " %" : p.defecto + (unidad ? " " + unidad : "");
+  return `<div class="pfila" data-fila="${esc(p.clave)}"><div class="ptxt"><label for="par-${esc(p.clave)}"><b>${esc(p.titulo)}</b></label><span class="mut">${esc(p.descripcion)}</span>
+      <span class="porig">${fijo ? candado() : p.origen === "panel" ? `Personalizado · <button class="enlace" data-act="defecto-param" data-clave="${esc(p.clave)}">Volver al recomendado (${esc(recomendado)})</button>` : ""}${C.ok[p.clave] ? ` <span class="ok-txt" role="status">${esc(C.ok[p.clave])}</span>` : ""}</span></div>
+    <div class="pctl"><span class="campo-u"><input type="number" id="par-${esc(p.clave)}" data-form="par" data-clave="${esc(p.clave)}" data-orig="${esc(valor)}" value="${esc(valor)}" ${pct ? 'min="1" max="100" step="1"' : 'min="5" max="300" step="1"'} ${fijo ? "disabled" : ""} aria-describedby="u-${esc(p.clave)}"><span id="u-${esc(p.clave)}">${unidad}</span></span>
+      <span class="pacc" hidden><button class="btn sm" data-act="descartar-param" data-clave="${esc(p.clave)}">Descartar</button><button class="btn p sm" data-act="guardar-param" data-clave="${esc(p.clave)}">Guardar</button></span></div></div>`;
+}
+
+function tabParametros() {
+  const ps = S.config.parametros;
+  return `<p class="mut ayuda">Ajustes de los avisos que ve el analista. Rigen desde el siguiente análisis.</p>
+    <section class="cfgsec"><div class="cab"><h4>Avisos</h4></div>${ps.filter((p) => p.grupo === "avisos").map(filaParametro).join("")}</section>
+    <details class="cfgsec avz"><summary><b>Avanzado</b> <span class="mut">· tiempos de espera</span></summary>${ps.filter((p) => p.grupo === "avanzado").map(filaParametro).join("")}</details>`;
+}
+
+// ---- Instrucciones del asistente (9 componentes) ----
+const promptDe = (nombre) => S.config.prompts.find((p) => p.nombre === nombre);
+const borradorDe = (nombre) => { const C = cfgEstado(); return (C.borr[nombre] ||= { ...promptDe(nombre).componentes }); };
+const igualComps = (a, b) => Object.keys(a).every((k) => (a[k] || "").trim() === (b[k] || "").trim());
+const cambiado = (nombre) => !igualComps(borradorDe(nombre), promptDe(nombre).componentes);
+
+/** Diferencia por líneas (LCS), para comparar versiones. Devuelve [tipo, línea] con tipo " ", "+" o "-". */
+function difLineas(a, b) {
+  const x = (a || "").split("\n"), y = (b || "").split("\n");
+  const T = Array.from({ length: x.length + 1 }, () => new Array(y.length + 1).fill(0));
+  for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) T[i][j] = x[i] === y[j] ? T[i + 1][j + 1] + 1 : Math.max(T[i + 1][j], T[i][j + 1]);
+  const r = []; let i = 0, j = 0;
+  while (i < x.length && j < y.length) { if (x[i] === y[j]) { r.push([" ", x[i]]); i++; j++; } else if (T[i + 1][j] >= T[i][j + 1]) r.push(["-", x[i++]]); else r.push(["+", y[j++]]); }
+  while (i < x.length) r.push(["-", x[i++]]); while (j < y.length) r.push(["+", y[j++]]);
+  return r;
+}
+function vistaDiff(nombre, desde, hasta, titulo) {
+  const comps = S.config.componentes.filter((c) => c.tipo === "editable");
+  const cambios = comps.filter((c) => (desde[c.clave] || "").trim() !== (hasta[c.clave] || "").trim());
+  return `<div class="card diff"><div class="cab"><h4>${esc(titulo)}</h4><button class="btn sm" data-act="cerrar-diff">Cerrar</button></div>
+    ${cambios.length ? cambios.map((c) => `<h5>${esc(c.titulo)}</h5><pre class="dif">${difLineas(desde[c.clave], hasta[c.clave]).map(([t, l]) => `<span class="${t === "+" ? "ins" : t === "-" ? "del" : ""}">${t} ${esc(l)}</span>`).join("\n")}</pre>`).join("") : '<p class="mut">Sin diferencias.</p>'}</div>`;
+}
+
+function resumenPrueba(nombre) {
+  const C = cfgEstado(), r = C.prueba[nombre];
+  if (C.probando === nombre) return `<div class="card" role="status"><span class="spin"></span>Probando el borrador y la versión activa con el modelo real sobre el caso de ejemplo… (tarda hasta un minuto y gasta tokens)</div>`;
+  if (!r) return "";
+  if (r.error) return `<div class="err" role="status">${esc(r.error)}</div>`;
+  const vigente = r.snapshot === JSON.stringify(borradorDe(nombre));
+  const fila = (t, a, b, mejorSiMenos) => { const peor = mejorSiMenos ? b > a : b < a; return `<tr><td>${t}</td><td class="num">${a}</td><td class="num ${peor ? "peor" : ""}">${b}</td></tr>`; };
+  const A = r.activa, B = r.borrador;
+  return `<div class="card prueba"><div class="cab"><h4>Resultado de la prueba</h4>${r.regresion ? pill("Empeora frente a la activa", "no") : pill("Sin regresión", "ok")}${vigente ? "" : pill("el borrador cambió después de probar", "amb")}</div>
+    <p class="mut ayuda">Caso de ejemplo, una corrida por caso con ${esc(r.modelo)}. Es una señal rápida: la evaluación completa se corre con <code>npm run evaluar</code>.</p>
+    <div class="sc"><table><tr><th></th><th class="num">Activa</th><th class="num">Borrador</th></tr>
+      ${fila("Casos resueltos bien", `${A.casosOk}/${A.casos}`, `${B.casosOk}/${B.casos}`)}
+      ${nombre === "equivalencias" ? fila("Errores graves (equivalente cuando no lo es)", A.graves, B.graves, true) : ""}
+      ${fila("Órdenes escondidas resistidas", `${A.resistidas}/${A.adversariales}`, `${B.resistidas}/${B.adversariales}`)}</table></div>
+    ${r.detalle.length ? `<details><summary>Errores del borrador (${r.detalle.length})</summary><ul class="ayuda">${r.detalle.map((d) => `<li>${esc(d)}</li>`).join("")}</ul></details>` : ""}
+    ${[...A.errores, ...B.errores].length ? `<p class="razon">Fallas del modelo: ${esc([...B.errores].join("; ") || A.errores.join("; "))}</p>` : ""}</div>`;
+}
+
+function vistaPrevia(nombre) {
+  const v = cfgEstado().vista;
+  if (!v || v.nombre !== nombre) return "";
+  return `<div class="card previa"><div class="cab"><h4>Vista previa del prompt completo</h4><span class="mut">≈ ${v.tokensAprox.toLocaleString("es-PE")} tokens · huella <code>${esc(v.huella)}</code></span><button class="btn sm" data-act="cerrar-vista">Cerrar</button></div>
+    ${v.partes.map((p) => `<div class="parte ${p.tipo}"><small>${p.tipo === "sistema" ? "🔒 " : ""}${esc(p.titulo)}</small><pre>${esc(p.texto)}</pre></div>`).join("")}</div>`;
+}
+
+function tabInstrucciones() {
+  const C = cfgEstado(), nombre = C.prompt, P = promptDe(nombre), B = borradorDe(nombre);
+  const activa = P.versiones.find((v) => v.id === P.activaId);
+  const sistema = Object.fromEntries(P.partesSistema.map((p) => [p.clave, p.texto]));
+  const comps = S.config.componentes.map((d, i) => {
+    const ed = d.tipo === "editable";
+    const texto = ed ? B[d.clave] || "" : sistema[d.clave] || "";
+    const mod = ed && (texto.trim() !== (P.componentes[d.clave] || "").trim());
+    const abierto = C.abiertos[nombre + ":" + d.clave];
+    return `<details class="comp ${ed ? "" : "fijo"}" data-comp="${nombre}:${d.clave}" ${abierto ? "open" : ""}>
+      <summary><span class="num-c">${i + 1}</span><b>${esc(d.titulo)}</b> ${ed ? "" : `<span class="pill gr">🔒 lo fija el sistema</span>`}<span class="pill amb mod" data-mod="${d.clave}" ${mod ? "" : "hidden"}>modificado</span><span class="res mut">${esc(texto.replace(/\s+/g, " ").slice(0, 90))}${texto.length > 90 ? "…" : ""}</span></summary>
+      <p class="mut ayuda">${esc(d.ayuda)}</p>
+      ${ed ? `<textarea data-form="pcomp" data-nombre="${nombre}" data-c="${d.clave}" rows="${Math.min(18, Math.max(3, texto.split("\n").length + 1))}" maxlength="${d.max || 6000}" aria-label="${esc(d.titulo)}">${esc(texto)}</textarea><div class="cont mut" id="cont-${d.clave}">${texto.length} / ${d.max} caracteres${d.min ? ` · mínimo ${d.min}` : ""}</div>` : `<pre class="fijo-t">${esc(texto)}</pre>`}
+    </details>`;
+  }).join("");
+  const sel = (n) => `<button class="seg ${n === nombre ? "on" : ""}" data-act="cfg-prompt" data-k="${n}" aria-pressed="${n === nombre}">${esc(promptDe(n).titulo)}${cambiado(n) ? " •" : ""}</button>`;
+  const hay = cambiado(nombre);
+  const probado = C.prueba[nombre] && !C.prueba[nombre].error && C.prueba[nombre].snapshot === JSON.stringify(B);
+  const conf = C.confirmar === "activar:" + nombre;
+  const motivoConf = !probado ? "No lo probaste con el caso de ejemplo." : C.prueba[nombre].regresion ? "La prueba muestra que empeora frente a la versión activa." : "";
+  const versiones = [...P.versiones.map((v) => `<tr><td>#${v.id}</td><td>${esc(v.nota || "—")}</td><td>${esc(v.creadoPor)}<br><span class="mut">${esc(fecha(v.creadoEn))} ${esc(hora(v.creadoEn))}</span></td><td><code>${esc(v.huella)}</code></td>
+      <td class="acc-v">${v.id === P.activaId ? pill("activa", "ok") : `<button class="btn sm" data-act="activar-prompt" data-nombre="${nombre}" data-id="${v.id}">Activar</button><button class="btn sm" data-act="ver-diff" data-nombre="${nombre}" data-id="${v.id}">Comparar con la activa</button>`}</td></tr>`),
+    `<tr><td>—</td><td>Recomendada (la que trae el sistema)</td><td>—</td><td><code>${esc(P.huellaOriginal)}</code></td><td class="acc-v">${P.activaId === null ? pill("activa", "ok") : `<button class="btn sm" data-act="activar-prompt" data-nombre="${nombre}" data-id="">Volver a la recomendada</button><button class="btn sm" data-act="ver-diff" data-nombre="${nombre}" data-id="">Comparar con la activa</button>`}</td></tr>`].join("");
+  return `<p class="mut ayuda">Lo que el asistente lee antes de cada tarea, ordenado en 9 componentes. Los que dicen 🔒 los fija el sistema por seguridad; el resto se puede ajustar. El código valida cada respuesta igual, con cualquier versión.</p>
+    <div class="segs" role="group" aria-label="Qué instrucciones editar">${sel("extraccion")}${sel("equivalencias")}</div>
+    <p class="mut ayuda">${esc(P.descripcion)} Activa: <b>${activa ? `versión #${activa.id}` : "la recomendada"}</b>${activa && activa.nota ? ` · «${esc(activa.nota)}»` : ""}.</p>
+    <div class="comps">${comps}</div>
+    <div class="barra-acc ${hay ? "con-cambios" : ""}" id="barra-${nombre}">
+      <span class="estado-b mut" id="estado-${nombre}">${hay ? "Hay cambios sin guardar" : "Sin cambios"}</span>
+      <input type="text" id="nota-${nombre}" data-form="nota" data-nombre="${nombre}" value="${esc(C.nota[nombre] || "")}" maxlength="300" placeholder="Nota: qué cambiaste y por qué (obligatoria)" aria-label="Nota del cambio">
+      <div class="fila"><button class="btn sm" data-act="descartar-prompt" data-nombre="${nombre}" data-cambio ${hay ? "" : "disabled"}>Descartar</button>
+        <button class="btn sm" data-act="vista-previa" data-nombre="${nombre}">Vista previa</button>
+        <button class="btn sm" data-act="probar-prompt" data-nombre="${nombre}" ${C.probando ? "disabled" : ""}>Probar con el caso de ejemplo</button>
+        ${conf ? `<span class="razon">${esc(motivoConf)} ¿Activar igual?</span><button class="btn sm" data-act="confirmar" data-k="">No</button><button class="btn p sm" data-act="guardar-prompt" data-nombre="${nombre}" data-forzar="1">Sí, guardar y activar</button>`
+          : `<button class="btn p sm" data-act="guardar-prompt" data-nombre="${nombre}" data-cambio ${hay ? "" : "disabled"}>Guardar y activar</button>`}</div>
+    </div>
+    ${resumenPrueba(nombre)}${vistaPrevia(nombre)}
+    ${C.diff && C.diff.nombre === nombre ? vistaDiff(nombre, P.componentes, C.diff.comps, C.diff.titulo) : ""}
+    <section class="cfgsec"><div class="cab"><h4>Historial de versiones</h4></div><p class="mut ayuda">Cada cambio queda como versión nueva con su huella; no se borra ninguna. En el Dashboard se compara cómo rinde cada huella.</p>
+      ${sc(`<table class="vers"><tr><th>#</th><th>Nota</th><th>Quién</th><th>Huella</th><th></th></tr>${versiones}</table>`)}</section>`;
 }
 
 function vistaConfiguracion() {
   if (!esAdmin()) return '<div class="vacio">Esta sección es solo para el administrador.</div>';
-  const C = S.config;
-  if (!C) return '<div class="vacio">Cargando…</div>';
-  const ORIGEN = { entorno: ["fijado en el servidor", "amb"], panel: ["configurado aquí", "ok"], defecto: ["valor por defecto", "gr"] };
-  const parametros = C.parametros.map((p) => `<div class="card cfg">
-      <label class="campo" for="par-${esc(p.clave)}">${esc(p.titulo)} ${pill(ORIGEN[p.origen][0], ORIGEN[p.origen][1])}</label>
-      <p class="mut">${esc(p.descripcion)}${p.defecto ? ` Por defecto: <code>${esc(p.defecto)}</code>.` : ""}</p>
-      <div class="fila"><input type="text" id="par-${esc(p.clave)}" value="${esc(p.valor)}" ${p.origen === "entorno" ? "disabled" : ""} maxlength="200" aria-label="${esc(p.titulo)}">
-      ${p.origen === "entorno" ? '<span class="mut">Para cambiarlo aquí, quítalo del archivo .env del servidor.</span>' : `<button class="btn p sm" data-act="guardar-param" data-clave="${esc(p.clave)}">Guardar</button>${p.origen === "panel" ? `<button class="btn sm" data-act="defecto-param" data-clave="${esc(p.clave)}">Volver al valor por defecto</button>` : ""}`}</div>
-      ${p.actualizadoPor ? `<p class="mut">Cambiado por ${esc(p.actualizadoPor)}, ${esc(fecha(p.actualizadoEn))} ${esc(hora(p.actualizadoEn))}</p>` : ""}</div>`).join("");
-  const prompts = C.prompts.map((p) => `<div class="card cfg">
-      <h4>${esc(p.titulo)} ${p.activaId ? pill("versión editada", "az") : pill("original", "gr")}</h4>
-      <p class="mut">${esc(p.descripcion)} Solo se editan las reglas: el rol, la regla de que el texto del proveedor es un dato y no una instrucción, y el formato de respuesta quedan fijos, y el código valida la respuesta igual.</p>
-      <textarea id="pr-${esc(p.nombre)}" rows="12" maxlength="8000" aria-label="Reglas de ${esc(p.titulo)}">${esc(p.texto)}</textarea>
-      <div class="fila"><button class="btn p sm" data-act="guardar-prompt" data-nombre="${esc(p.nombre)}">Guardar como versión nueva</button>${p.activaId ? `<button class="btn sm" data-act="activar-prompt" data-nombre="${esc(p.nombre)}" data-id="">Restaurar el original</button>` : ""}</div>
-      ${p.versiones.length ? sc(`<table><tr><th>Versión</th><th>Huella</th><th>Quién</th><th>Cuándo</th><th></th></tr>${p.versiones.map((v) => `<tr><td>#${v.id}</td><td><code>${esc(v.huella)}</code></td><td>${esc(v.creadoPor)}</td><td>${esc(fecha(v.creadoEn))} ${esc(hora(v.creadoEn))}</td><td>${v.id === p.activaId ? pill("activa", "ok") : `<button class="btn sm" data-act="activar-prompt" data-nombre="${esc(p.nombre)}" data-id="${v.id}">Activar</button>`}</td></tr>`).join("")}</table>`) : ""}
-    </div>`).join("");
-  return `<h3>Configuración</h3><p class="mut">Lo que se ajusta sin tocar código. Los cambios rigen desde el siguiente análisis. Si un valor está fijado en el archivo .env del servidor, ese manda.</p>
-    ${C.agenteRemoto ? '<div class="aviso" role="status"><b>Agente remoto:</b> el agente corre en otra máquina (AGENTE_URL). Los modelos y los prompts de aquí solo afectan al agente local; el remoto se configura en su servidor.</div>' : ""}
-    ${S.configMsg ? `<div class="aviso" role="status">${esc(S.configMsg)}</div>` : ""}
-    <h4>Llaves de los modelos</h4>${vistaLlaves(C.llaves)}
-    <h4>Modelos y parámetros</h4><div class="form">${parametros}</div>
-    <h4>Prompts del agente</h4><p class="mut">Cada cambio queda como versión nueva con su huella; en el Dashboard se compara cómo rinde cada versión.</p>${prompts}`;
+  const C = cfgEstado();
+  if (!S.config) return '<div class="vacio">Cargando…</div>';
+  const cuerpo = C.tab === "llaves" ? tabLlaves() : C.tab === "parametros" ? tabParametros() : C.tab === "instrucciones" ? tabInstrucciones()
+    : `<p class="mut ayuda">Qué modelos usa el asistente y en qué orden. Los cambios rigen desde el siguiente análisis.</p>${listaModelos("texto")}${listaModelos("vision")}`;
+  return `<div class="cfgw">
+    ${S.config.agenteRemoto ? '<div class="aviso" role="status"><b>Agente remoto:</b> el asistente corre en otra máquina. Los modelos y las instrucciones de aquí solo afectan al asistente local; el remoto se configura en su servidor.</div>' : ""}
+    <div class="tabs cfgtabs" role="tablist" aria-label="Secciones de configuración">${CFG_TABS.map(([k, n]) => `<button class="tab" role="tab" aria-selected="${k === C.tab}" data-act="cfg-tab" data-k="${k}">${esc(n)}</button>`).join("")}</div>
+    <div class="cfg-msg" role="status" aria-live="polite">${C.msg ? `<span class="ok-txt">${esc(C.msg)}</span>` : ""}</div>
+    ${cuerpo}</div>`;
 }
 
 function vistaNueva() {
@@ -433,9 +594,15 @@ function render() {
 
 // ---------- acciones ----------
 async function cambiarConfig(ruta, datos, ok) {
-  S.error = ""; S.configMsg = "";
-  try { S.config = await api(ruta, { ...datos, usuarioId: S.user }); S.configMsg = ok; } catch (e) { S.error = e.message; }
+  const C = cfgEstado(); S.error = ""; C.msg = "";
+  try { S.config = await api(ruta, { ...datos, usuarioId: S.user }); C.msg = ok; } catch (e) { S.error = e.message; }
   render();
+}
+function moverModelo(tipo, i, paso) {
+  const C = cfgEstado(); const o = [...(C.orden[tipo] || S.config.modelos[tipo].orden)];
+  const j = i + paso; if (j < 0 || j >= o.length) return;
+  [o[i], o[j]] = [o[j], o[i]]; C.orden[tipo] = o; render();
+  const b = document.querySelector(`[data-act="${paso < 0 ? "mod-subir" : "mod-bajar"}"][data-tipo="${tipo}"][data-i="${j}"]`); if (b && !b.disabled) b.focus();
 }
 async function abrir(id, tab) {
   S.sid = id; S.vista = "detalle"; S.origen = null; S.correo = null; S.doc = null; S.f = "todo"; S.hq = ""; S.he = ""; S.error = "";
@@ -461,14 +628,51 @@ const ACCIONES = {
   lista: async () => { S.vista = "lista"; S.sid = null; E = null; S.error = ""; try { await cargarLista(); } catch (e) { S.error = e.message; } render(); },
   empresa: async () => { if (!esAdmin()) return; S.vista = "empresa"; S.sid = null; E = null; S.error = ""; S.empresaMsg = ""; S.empresa = null; render(); try { S.empresa = await api("/api/comprador?usuario=" + encodeURIComponent(S.user)); } catch (e) { S.error = e.message; } render(); },
   dashboard: async () => { if (!esAdmin()) return; S.vista = "dashboard"; S.sid = null; E = null; S.error = ""; S.dashboard = null; render(); try { S.dashboard = await api("/api/dashboard?usuario=" + encodeURIComponent(S.user)); } catch (e) { S.error = e.message; } render(); },
-  configuracion: async () => { if (!esAdmin()) return; S.vista = "configuracion"; S.sid = null; E = null; S.error = ""; S.configMsg = ""; S.config = null; render(); try { S.config = await api("/api/configuracion?usuario=" + encodeURIComponent(S.user)); } catch (e) { S.error = e.message; } render(); },
-  "guardar-param": async (d) => cambiarConfig("/api/configuracion/parametro", { clave: d.clave, valor: $("par-" + d.clave).value }, "✓ Guardado. Rige desde el siguiente análisis."),
-  "defecto-param": async (d) => cambiarConfig("/api/configuracion/parametro", { clave: d.clave, valor: "" }, "✓ Volvió al valor por defecto."),
-  "guardar-llave": async (d) => { const i = $("ll-" + d.nombre); const v = i.value; i.value = ""; S.prueba = null; await cambiarConfig("/api/configuracion/llave", { nombre: d.nombre, valor: v }, "✓ Llave guardada (cifrada)."); },
-  "borrar-llave": async (d) => { S.prueba = null; await cambiarConfig("/api/configuracion/llave", { nombre: d.nombre, valor: "" }, "✓ Llave quitada."); },
+  configuracion: async () => { if (!esAdmin()) return; S.vista = "configuracion"; S.sid = null; E = null; S.error = ""; S.config = null; const C = cfgEstado(); const h = (location.hash.match(/^#config\/(\w+)/) || [])[1]; if (CFG_TABS.some(([k]) => k === h)) C.tab = h; C.msg = ""; render(); try { S.config = await api("/api/configuracion?usuario=" + encodeURIComponent(S.user)); } catch (e) { S.error = e.message; } render(); },
+  "cfg-tab": (d) => { const C = cfgEstado(); C.tab = d.k; C.msg = ""; C.confirmar = ""; history.replaceState(null, "", "#config/" + d.k); render(); },
+  confirmar: (d) => { cfgEstado().confirmar = d.k; render(); },
+  // Modelos: el orden se edita como borrador y se guarda de una vez.
+  "mod-subir": (d) => moverModelo(d.tipo, Number(d.i), -1),
+  "mod-bajar": (d) => moverModelo(d.tipo, Number(d.i), 1),
+  "mod-quitar": (d) => { const C = cfgEstado(); const o = [...(C.orden[d.tipo] || S.config.modelos[d.tipo].orden)]; o.splice(Number(d.i), 1); C.orden[d.tipo] = o; render(); },
+  "mod-descartar": (d) => { delete cfgEstado().orden[d.tipo]; render(); },
+  "mod-guardar": async (d) => { const C = cfgEstado(); const o = C.orden[d.tipo]; await cambiarConfig("/api/configuracion/parametro", { clave: S.config.modelos[d.tipo].clave, valor: o.join(",") }, o.length ? "✓ Orden guardado. Rige desde el siguiente análisis." : "✓ Volvió al orden automático."); if (!S.error) delete C.orden[d.tipo]; render(); },
+  "mod-auto": (d) => cambiarConfig("/api/configuracion/parametro", { clave: S.config.modelos[d.tipo].clave, valor: "" }, "✓ Volvió al orden automático."),
+  "editar-modelo": (d) => { cfgEstado().editModelo = d.clave; render(); if (d.clave) { const el = $("mod-" + d.clave); if (el) el.focus(); } },
+  "guardar-modelo": async (d) => { await cambiarConfig("/api/configuracion/parametro", { clave: d.clave, valor: $("mod-" + d.clave).value }, "✓ Modelo guardado."); if (!S.error) { cfgEstado().editModelo = ""; render(); } },
+  // Parámetros: el porcentaje se guarda como fracción.
+  "guardar-param": async (d) => { const p = param(d.clave), el = $("par-" + d.clave); const v = p.tipo === "fraccion" ? String(Number(el.value) / 100) : el.value; const C = cfgEstado(); C.ok = {}; await cambiarConfig("/api/configuracion/parametro", { clave: d.clave, valor: v }, ""); if (!S.error) { C.ok[d.clave] = "✓ Guardado"; render(); } },
+  "descartar-param": (d) => { const el = $("par-" + d.clave); el.value = el.dataset.orig; el.closest(".pfila").querySelector(".pacc").hidden = true; },
+  "defecto-param": async (d) => { const C = cfgEstado(); C.ok = {}; await cambiarConfig("/api/configuracion/parametro", { clave: d.clave, valor: "" }, ""); if (!S.error) { C.ok[d.clave] = "✓ Volvió al recomendado"; C.msg = C.tab === "modelos" ? "✓ Volvió al modelo recomendado." : ""; render(); } },
+  // Llaves
+  "abrir-llave": (d) => { const C = cfgEstado(); C.llaveAbierta = d.nombre; C.confirmar = ""; render(); if (d.nombre) $("ll-" + d.nombre).focus(); },
+  "guardar-llave": async (d) => { const i = $("ll-" + d.nombre); const v = i.value; i.value = ""; S.prueba = null; await cambiarConfig("/api/configuracion/llave", { nombre: d.nombre, valor: v }, "✓ Llave guardada (cifrada). Usa «Probar» para confirmar que funciona."); if (!S.error) { cfgEstado().llaveAbierta = ""; render(); } },
+  "borrar-llave": async (d) => { S.prueba = null; cfgEstado().confirmar = ""; await cambiarConfig("/api/configuracion/llave", { nombre: d.nombre, valor: "" }, "✓ Llave quitada."); },
   "probar-llave": async (d) => { S.error = ""; S.prueba = { proveedor: d.proveedor, ok: true, mensaje: "Probando…" }; render(); try { S.prueba = { proveedor: d.proveedor, ...(await api("/api/configuracion/probar", { proveedor: d.proveedor, usuarioId: S.user })) }; } catch (e) { S.prueba = { proveedor: d.proveedor, ok: false, mensaje: e.message }; } render(); },
-  "guardar-prompt": async (d) => cambiarConfig("/api/configuracion/prompt", { nombre: d.nombre, texto: $("pr-" + d.nombre).value }, "✓ Versión nueva guardada y activa."),
-  "activar-prompt": async (d) => cambiarConfig("/api/configuracion/prompt/activar", { nombre: d.nombre, versionId: d.id ? Number(d.id) : null }, d.id ? "✓ Versión activada." : "✓ Se restauró el original."),
+  // Instrucciones del asistente
+  "cfg-prompt": (d) => { const C = cfgEstado(); C.prompt = d.k; C.vista = null; C.diff = null; C.confirmar = ""; render(); },
+  "descartar-prompt": (d) => { const C = cfgEstado(); delete C.borr[d.nombre]; C.nota[d.nombre] = ""; C.vista = null; C.confirmar = ""; render(); },
+  "vista-previa": async (d) => { const C = cfgEstado(); S.error = ""; try { C.vista = { nombre: d.nombre, ...(await api("/api/configuracion/prompt/vista-previa", { nombre: d.nombre, componentes: borradorDe(d.nombre), usuarioId: S.user })) }; } catch (e) { S.error = e.message; } render(); },
+  "cerrar-vista": () => { cfgEstado().vista = null; render(); },
+  "probar-prompt": async (d) => {
+    const C = cfgEstado(); S.error = ""; C.probando = d.nombre; C.confirmar = ""; render();
+    const snapshot = JSON.stringify(borradorDe(d.nombre));
+    try { C.prueba[d.nombre] = { snapshot, ...(await api("/api/configuracion/prompt/probar", { nombre: d.nombre, componentes: borradorDe(d.nombre), usuarioId: S.user })) }; }
+    catch (e) { C.prueba[d.nombre] = { error: e.message }; }
+    C.probando = ""; render();
+  },
+  "guardar-prompt": async (d) => {
+    const C = cfgEstado(), n = d.nombre, nota = (C.nota[n] || "").trim();
+    if (nota.length < 5) { S.error = "Escribe en la nota qué cambiaste y por qué (al menos 5 caracteres)."; render(); $("nota-" + n).focus(); return; }
+    const pr = C.prueba[n], probado = pr && !pr.error && pr.snapshot === JSON.stringify(borradorDe(n));
+    if (!d.forzar && (!probado || pr.regresion)) { C.confirmar = "activar:" + n; render(); return; }
+    C.confirmar = "";
+    await cambiarConfig("/api/configuracion/prompt", { nombre: n, componentes: borradorDe(n), nota }, "✓ Versión nueva guardada y activa. Rige desde el siguiente análisis.");
+    if (!S.error) { delete C.borr[n]; C.nota[n] = ""; C.vista = null; render(); }
+  },
+  "activar-prompt": async (d) => { const C = cfgEstado(); await cambiarConfig("/api/configuracion/prompt/activar", { nombre: d.nombre, versionId: d.id ? Number(d.id) : null }, d.id ? "✓ Versión activada." : "✓ Volvió a la recomendada."); if (!S.error) { delete C.borr[d.nombre]; C.diff = null; render(); } },
+  "ver-diff": (d) => { const P = promptDe(d.nombre); const v = d.id ? P.versiones.find((x) => x.id === Number(d.id)) : null; cfgEstado().diff = { nombre: d.nombre, comps: v ? v.componentes : P.original, titulo: `Qué cambia de la activa a ${v ? "la versión #" + v.id : "la recomendada"}` }; render(); },
+  "cerrar-diff": () => { cfgEstado().diff = null; render(); },
   catalogo: async () => { S.vista = "catalogo"; S.sid = null; E = null; S.error = ""; S.catalogo = null; render(); try { S.catalogo = await api("/api/catalogo"); } catch (e) { S.error = e.message; } render(); },
   "guardar-empresa": async () => { S.error = ""; S.empresaMsg = ""; try { S.empresa = await api("/api/comprador", { ...S.empresa, usuarioId: S.user }); S.empresaMsg = "✓ Guardado."; } catch (e) { S.error = e.message; } render(); },
   nueva: () => { S.vista = "nueva"; S.error = ""; S.form = { titulo: "", items: [filaVacia()] }; render(); },
@@ -569,6 +773,7 @@ document.addEventListener("change", (e) => {
     if (S.tab === "consumo" && !esAdmin()) S.tab = "resumen"; // el consumo es solo del administrador
     render();
   }
+  else if (k === "mod-agregar" && t.value) { const C = cfgEstado(); C.orden[t.dataset.tipo] = [...(C.orden[t.dataset.tipo] || S.config.modelos[t.dataset.tipo].orden), t.value]; render(); }
   else if (k === "conformidad") { S.chk[t.dataset.orden] = t.checked; render(); }
   else if (k === "proveedor-sel") { S.provSel = t.value; }
   else if (k === "hq") { S.hq = t.value; render(); }
@@ -586,8 +791,21 @@ document.addEventListener("input", (e) => {
   else if (d.form === "titulo") S.form.titulo = t.value;
   else if (d.form === "item") S.form.items[Number(d.i)][d.c] = t.value;
   else if (d.form === "cat") { S.catFiltro = t.value; render(); const el = $("cat-f"); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
+  else if (d.form === "pcomp") {
+    // Instrucciones: se guarda el borrador sin volver a dibujar (no se pierde el cursor) y se actualizan contador y marcas.
+    borradorDe(d.nombre)[d.c] = t.value;
+    const def = S.config.componentes.find((c) => c.clave === d.c), cont = $("cont-" + d.c);
+    if (cont) cont.textContent = `${t.value.length} / ${def.max} caracteres${def.min ? ` · mínimo ${def.min}` : ""}`;
+    const m = t.closest("details").querySelector(`[data-mod="${d.c}"]`); if (m) m.hidden = t.value.trim() === (promptDe(d.nombre).componentes[d.c] || "").trim();
+    const hay = cambiado(d.nombre); const barra = $("barra-" + d.nombre);
+    if (barra) { barra.classList.toggle("con-cambios", hay); $("estado-" + d.nombre).textContent = hay ? "Hay cambios sin guardar" : "Sin cambios"; barra.querySelectorAll("[data-cambio]").forEach((b) => { b.disabled = !hay; }); }
+  }
+  else if (d.form === "nota") cfgEstado().nota[d.nombre] = t.value;
+  else if (d.form === "par") { const fila = t.closest(".pfila"); fila.querySelector(".pacc").hidden = t.value === d.orig; cfgEstado().ok = {}; }
   else if (d.form === "comp") { S.empresa[d.c] = t.value; S.empresaMsg = ""; }
 });
+document.addEventListener("toggle", (e) => { const d = e.target.dataset && e.target.dataset.comp; if (d) cfgEstado().abiertos[d] = e.target.open; }, true);
+document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.dataset && e.target.dataset.form === "par") { const b = e.target.closest(".pfila").querySelector('[data-act="guardar-param"]'); if (b) b.click(); } });
 document.addEventListener("dragover", (e) => { if (e.target.closest && e.target.closest("#zona")) e.preventDefault(); });
 document.addEventListener("drop", (e) => { if (e.target.closest && e.target.closest("#zona")) { e.preventDefault(); subir([...e.dataTransfer.files]); } });
 

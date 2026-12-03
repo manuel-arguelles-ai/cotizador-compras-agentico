@@ -232,7 +232,13 @@ describe("configuración por la interfaz (D30)", () => {
     const ok = await post("/api/configuracion/parametro", { clave: "UMBRAL_DESCARTE_MASIVO", valor: "0.3", usuarioId: "manuel" });
     expect(ok.estado).toBe(200);
     expect(process.env.UMBRAL_DESCARTE_MASIVO).toBe("0.3");
-    const pr = await post("/api/configuracion/prompt", { nombre: "equivalencias", texto: "- Una equivalencia por línea.\n- El motivo cita la especificación concreta.", usuarioId: "manuel" });
+    const conf = JSON.parse(c.cuerpo);
+    const comps = { ...conf.prompts.find((p: { nombre: string }) => p.nombre === "equivalencias").componentes, pasos: "- Una equivalencia por línea.\n- El motivo cita la especificación concreta." };
+    const prev = await post("/api/configuracion/prompt/vista-previa", { nombre: "equivalencias", componentes: comps, usuarioId: "manuel" });
+    expect(JSON.parse(prev.cuerpo).partes.at(-1).clave).toBe("recordatorio");
+    expect((await post("/api/configuracion/prompt/vista-previa", { nombre: "equivalencias", componentes: comps, usuarioId: "ana" })).estado).toBe(403);
+    expect((await post("/api/configuracion/prompt", { nombre: "equivalencias", componentes: comps, nota: "", usuarioId: "manuel" })).estado).toBe(400);
+    const pr = await post("/api/configuracion/prompt", { nombre: "equivalencias", componentes: comps, nota: "Reglas más cortas", usuarioId: "manuel" });
     expect(pr.estado).toBe(200);
     expect(JSON.parse(pr.cuerpo).prompts.find((p: { nombre: string }) => p.nombre === "equivalencias").activaId).not.toBeNull();
     // Llaves: se cargan cifradas, la respuesta nunca trae la llave y probar no la devuelve.

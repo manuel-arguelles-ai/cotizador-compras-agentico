@@ -14,6 +14,7 @@ export function abrir(ruta: string = process.env.DB_PATH ?? "salida/compras.db")
   migrarRolAdmin(db);
   migrarFactor(db);
   migrarOrigenCatalogo(db);
+  migrarNotaPrompt(db);
   return db;
 }
 
@@ -27,6 +28,12 @@ function migrarFactor(db: Db): void {
 function migrarOrigenCatalogo(db: Db): void {
   const cols = db.prepare("PRAGMA table_info(catalogo_equivalencia)").all() as { name: string }[];
   if (cols.length > 0 && !cols.some((c) => c.name === "solicitud_id")) db.exec("ALTER TABLE catalogo_equivalencia ADD COLUMN solicitud_id TEXT");
+}
+
+/** Bases creadas antes de la nota de cambio de las instrucciones (D32). */
+function migrarNotaPrompt(db: Db): void {
+  const cols = db.prepare("PRAGMA table_info(prompt_version)").all() as { name: string }[];
+  if (cols.length > 0 && !cols.some((c) => c.name === "nota")) db.exec("ALTER TABLE prompt_version ADD COLUMN nota TEXT");
 }
 
 /** Bases creadas antes del rol «admin» tienen un CHECK que lo rechaza: se reconstruye la tabla `usuario` (procedimiento oficial de SQLite). */

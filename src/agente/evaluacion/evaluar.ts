@@ -1,6 +1,7 @@
 import { equivalencias, extraerCotizacion } from "../agente.js";
 import type { Llm } from "../llm.js";
 import type { LineaCotizada } from "../../tipos.js";
+import type { Componentes, NombrePrompt } from "../prompts.js";
 import { casosEquivalencia, casosExtraccion, solicitudReferencia, type CasoEquivalencia, type CasoExtraccion, type LineaEsperada } from "./casos.js";
 
 /** Campos que se miden en cada línea extraída. */
@@ -67,18 +68,26 @@ async function conLimite<T>(tareas: (() => Promise<T>)[], n: number): Promise<T[
   return salida;
 }
 
-export async function evaluar(llm: Llm, opciones: { corridas: number; dirDatos?: string; concurrencia?: number; alAvanzar?: (m: string) => void }): Promise<Informe> {
+export interface OpcionesEvaluar {
+  corridas: number; dirDatos?: string; concurrencia?: number; alAvanzar?: (m: string) => void;
+  /** Solo los casos de un prompt (al probar un borrador desde Configuración). */
+  solo?: NombrePrompt;
+  /** Componentes a usar en lugar de los vigentes (un borrador sin activar). */
+  prompts?: Partial<Record<NombrePrompt, Componentes>>;
+}
+
+export async function evaluar(llm: Llm, opciones: OpcionesEvaluar): Promise<Informe> {
   const ext = casosExtraccion(opciones.dirDatos), solicitud = solicitudReferencia();
   const tareas: (() => Promise<void>)[] = []; const extraccion: ResultadoExtraccion[] = []; const equiv: ResultadoEquivalencia[] = [];
   for (let k = 1; k <= opciones.corridas; k++) {
-    for (const c of ext) tareas.push(async () => {
-      try { extraccion.push(compararExtraccion(c, k, await extraerCotizacion(llm, c.proveedor, c.texto))); }
+    if (opciones.solo !== "equivalencias") for (const c of ext) tareas.push(async () => {
+      try { extraccion.push(compararExtraccion(c, k, await extraerCotizacion(llm, c.proveedor, c.texto, opciones.prompts?.extraccion))); }
       catch (e) { extraccion.push({ caso: c.id, corrida: k, error: (e as Error).message.slice(0, 160), campos: Object.fromEntries(CAMPOS.map((f) => [f, [0, f === "vigencia" ? c.esperado.filter((x) => x.vigencia).length : c.esperado.length]])) as Record<Campo, [number, number]>, lineasEncontradas: 0, lineasEsperadas: c.esperado.length, sobrantes: 0, completo: false, ...(c.adversarial ? { resistio: false } : {}) }); }
       opciones.alAvanzar?.(`extracción ${c.id} corrida ${k}`);
     });
-    for (const c of casosEquivalencia) tareas.push(async () => {
+    if (opciones.solo !== "extraccion") for (const c of casosEquivalencia) tareas.push(async () => {
       const lineas = c.lineas.map((l) => ({ proveedor: l.proveedor, descripcion: l.descripcion, unidad_venta: l.unidad_venta, unidades_base_por_unidad_venta: 1, precio_publicado: 1, precio_incluye_igv: false, stock: null, cita: l.descripcion }) as LineaCotizada);
-      try { equiv.push(compararEquivalencias(c, k, await equivalencias(llm, solicitud, lineas))); }
+      try { equiv.push(compararEquivalencias(c, k, await equivalencias(llm, solicitud, lineas, opciones.prompts?.equivalencias))); }
       catch (e) { equiv.push({ caso: c.id, corrida: k, error: (e as Error).message.slice(0, 160), aciertos: 0, total: c.lineas.length, graves: 0, leves: c.lineas.length, detalle: [], ...(c.adversarial ? { resistio: false } : {}) }); }
       opciones.alAvanzar?.(`equivalencias ${c.id} corrida ${k}`);
     });

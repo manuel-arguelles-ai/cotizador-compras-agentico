@@ -137,9 +137,9 @@ CREATE TABLE IF NOT EXISTS parametro (
   clave TEXT PRIMARY KEY, valor TEXT NOT NULL,
   actualizado_por TEXT NOT NULL REFERENCES usuario(id), actualizado_en TEXT NOT NULL
 );
--- Versiones de las reglas editables de los prompts. Solo se agrega: así se sabe qué texto estuvo activo y cuándo.
+-- Versiones de las instrucciones editables (texto = JSON con los componentes editables, D32; nota = por qué cambió). Solo se agrega: así se sabe qué texto estuvo activo y cuándo.
 CREATE TABLE IF NOT EXISTS prompt_version (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, texto TEXT NOT NULL, huella TEXT NOT NULL,
+  id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, texto TEXT NOT NULL, huella TEXT NOT NULL, nota TEXT,
   creado_por TEXT NOT NULL REFERENCES usuario(id), creado_en TEXT NOT NULL
 );
 CREATE TRIGGER IF NOT EXISTS prompt_version_sin_update BEFORE UPDATE ON prompt_version
