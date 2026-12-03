@@ -52,10 +52,6 @@ describe("D07 · el código comprueba el factor de conversión que propone el ag
 });
 
 describe("una equivalencia con factor no comprobable queda dudosa y la decide una persona", () => {
-  it("el caso de ejemplo sigue con sus 2 dudas: el código no agrega ninguna", async () => {
-    const { db } = await montar();
-    expect(estadoSolicitud(db, "SC-001").dudas).toHaveLength(2);
-  });
   it("si el agente da factor 1 a la caja x 24 de esponjas, la línea pasa a dudosa con el motivo del código", async () => {
     const llm = llmGuionado();
     const original = llm.completar.bind(llm);

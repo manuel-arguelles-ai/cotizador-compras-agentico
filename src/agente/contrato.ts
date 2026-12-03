@@ -24,4 +24,3 @@ const Llamadas = z.array(LlamadaSchema).max(100);
 export const RespuestaLineas = z.object({ resultado: z.array(LineaCotizadaSchema), llamadas: Llamadas });
 export const RespuestaEquivalencias = z.object({ resultado: z.array(EquivalenciaSchema), llamadas: Llamadas });
 export const RespuestaError = z.object({ error: z.string(), llamadas: Llamadas.default([]) });
-export const RespuestaSalud = z.object({ ok: z.literal(true), nombre: z.string(), veImagenes: z.boolean() });

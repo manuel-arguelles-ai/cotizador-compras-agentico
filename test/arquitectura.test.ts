@@ -30,7 +30,7 @@ describe("arquitectura: la webapp y el agente se pueden separar en dos servidore
   it("solo el agente habla con los proveedores de modelos", () => {
     const raiz = resolve("src");
     const fuera = imps.map((i) => i.archivo).filter((a, k, xs) => xs.indexOf(a) === k && !enAgente(a))
-      .filter((a) => /@anthropic-ai\/sdk|api\.deepseek|api\.groq|generativelanguage/.test(readFileSync(join(raiz, a), "utf8")));
+      .filter((a) => /api\.deepseek|api\.groq|generativelanguage/.test(readFileSync(join(raiz, a), "utf8")));
     expect(fuera).toEqual([]);
   });
 });

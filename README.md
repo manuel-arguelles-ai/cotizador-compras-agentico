@@ -122,7 +122,7 @@ La interfaz se probó con tres «jueces de sentido común» (usuarios simulados 
 
 ## Pruebas y evaluación del agente
 
-`npm test` ejecuta 160 pruebas (núcleo, servicios sobre SQLite, formatos, servidor, proveedores del modelo, inyección, agente por HTTP, arquitectura y evaluador) con un modelo falso: no usan red, son rápidas y repetibles. El optimizador se compara con la búsqueda exhaustiva en 300 casos al azar con semilla fija, y los totales del ejemplo sc02 (S/ 2.581,00 sin IGV, S/ 3.045,58 con IGV) se verificaron con una búsqueda exhaustiva independiente.
+`npm test` ejecuta 191 pruebas (núcleo, servicios sobre SQLite, formatos, servidor, proveedores del modelo, inyección, agente por HTTP, arquitectura, configuración, llaves cifradas y evaluador) con un modelo falso: no usan red, son rápidas y repetibles. El optimizador se compara con la búsqueda exhaustiva en 300 casos al azar con semilla fija, y los totales del ejemplo sc02 (S/ 2.581,00 sin IGV, S/ 3.045,58 con IGV) se verificaron con una búsqueda exhaustiva independiente.
 
 `npm run evaluar` mide al **agente real** con un conjunto de referencia: 11 casos de extracción (formatos nuevos, separador de miles, IGV en el pie, conversión de presentaciones, dos inyecciones) y 2 de equivalencias. Reporta aciertos por campo, consistencia entre corridas (pass^k), errores graves de equivalencia y si el agente resistió las inyecciones. El informe queda en `salida/evaluacion.md`.
 

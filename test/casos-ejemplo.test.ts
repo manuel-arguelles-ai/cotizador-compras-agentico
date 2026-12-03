@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { abrir, todos } from "../src/db/db.js";
@@ -7,7 +7,7 @@ import { casosDeEjemplo, sembrarEjemplos } from "../src/servicios/base.js";
 import { dirTemporal } from "./ayudas.js";
 
 describe("casos de ejemplo por carpeta (data/scNN)", () => {
-  it("git solo sube el README de sc01: los archivos del caso propio nunca entran al repo", () => {
+  it.skipIf(!existsSync(".git"))("git solo sube el README de sc01: los archivos del caso propio nunca entran al repo", () => {
     // Lo que git ignora en sc01 (cualquier archivo salvo el README).
     const ignorado = (f: string) => { try { execFileSync("git", ["check-ignore", "-q", f]); return true; } catch { return false; } };
     expect(ignorado("data/sc01/solicitud_compra.csv")).toBe(true);

@@ -64,7 +64,6 @@ export function textoDocumento(db: Db, documentoId: number): string {
   if (!t) throw new Error("Todavía no se extrajo el texto de este documento");
   return t.texto;
 }
-export const textoDe = textoDocumento;
 
 const guardarTexto = (db: Db, documentoId: number, metodo: "pdftotext" | "ocr", texto: string) =>
   ejecutar(db, "INSERT INTO documento_texto(documento_id, metodo, texto, creado_en) VALUES (?,?,?,?)", documentoId, metodo, texto, new Date().toISOString());

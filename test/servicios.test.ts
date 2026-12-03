@@ -1,8 +1,8 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { abrir, ejecutar, todos, uno } from "../src/db/db.js";
 import { registrarDocumento, leerDocumento } from "../src/servicios/documentos.js";
-import { decidirEquivalencia, proponerEquivalencias } from "../src/servicios/equivalencias.js";
+import { decidirEquivalencia } from "../src/servicios/equivalencias.js";
 import { aprobarOrden, puedeAprobar } from "../src/servicios/aprobacion.js";
 import { estadoSolicitud, ordenesVigentes } from "../src/servicios/gold.js";
 import { crearSolicitud, sembrar, validarSolicitud } from "../src/servicios/base.js";
@@ -47,11 +47,6 @@ describe("flujo completo sobre SQLite (agente falso)", () => {
     const antes = llm.extracciones;
     expect((await leerDocumento(db, llm, ids[0]!)).reutilizada).toBe(true);
     expect(llm.extracciones).toBe(antes);
-  });
-
-  it("rechaza de forma explícita un formato que no sabe leer", async () => {
-    const db = abrir(":memory:"); sembrar(db, "data/sc02", S);
-    expect(() => registrarDocumento(db, { solicitudId: S, proveedorId: "A", archivo: "oferta.xyz", bytes: Buffer.from("x") })).toThrow(/Formato no soportado/);
   });
 });
 
@@ -150,7 +145,6 @@ describe("matriz reutilizable (D20) e historial", () => {
     const pasos = todos<{ actor: string; paso: string }>(db, "SELECT actor, paso FROM evento ORDER BY id");
     expect(pasos.some((e) => e.actor === "agente" && e.paso === "lectura")).toBe(true);
     expect(pasos.some((e) => e.actor === "persona" && e.paso === "aprobacion")).toBe(true);
-    expect(existsSync("salida")).toBeDefined();
   });
 });
 

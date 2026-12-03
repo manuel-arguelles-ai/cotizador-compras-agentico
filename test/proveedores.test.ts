@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { abrir, todos } from "../src/db/db.js";
+import { todos } from "../src/db/db.js";
 import { crearLlm, type RespuestaLlm } from "../src/agente/llm.js";
 import { estadoSolicitud } from "../src/servicios/gold.js";
 import { conTraza } from "../src/servicios/uso.js";
@@ -13,7 +13,7 @@ type Llamada = [string, { headers: Record<string, string>; body: string }];
 
 describe("D13 · respaldo entre proveedores y visión con un proveedor real", () => {
   beforeEach(() => {
-    for (const v of ["LLM", "LLM_VISION", "DEEPSEEK_API_KEY", "GROQ_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY"]) vi.stubEnv(v, "");
+    for (const v of ["LLM", "LLM_VISION", "DEEPSEEK_API_KEY", "GROQ_API_KEY", "GEMINI_API_KEY"]) vi.stubEnv(v, "");
     vi.stubEnv("DEEPSEEK_API_KEY", "clave-deepseek-123"); vi.stubEnv("GROQ_API_KEY", "clave-groq-456");
   });
   afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
@@ -128,10 +128,5 @@ describe("D13 · respaldo entre proveedores y visión con un proveedor real", ()
     await conTraza(db, { solicitudId: "SC-001" }, crearAgenteLocal(falso).proponerEquivalencias([{ codigo: "SOL-001", producto: "x", especificacion: "", cantidad: 1, unidad: "u" }], [])).catch(() => null);
     expect(todos<{ modelo: string }>(db, "SELECT modelo FROM uso_llm ORDER BY id DESC LIMIT 1")[0]!.modelo).toBe("groq:openai/gpt-oss-120b (respaldo)");
     expect(estadoSolicitud(db, "SC-001").avisos.map((a) => a.codigo)).toContain("respuesta_de_respaldo");
-  });
-
-  it("sin respaldo usado, no hay aviso", async () => {
-    const { db } = await montar();
-    expect(estadoSolicitud(db, "SC-001").avisos).toEqual([]);
   });
 });

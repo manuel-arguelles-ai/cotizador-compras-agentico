@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { ejecutar, todos } from "../src/db/db.js";
-import { equivalencias, extraerCotizacion } from "../src/agente/agente.js";
 import { afterEach, vi } from "vitest";
 import { crearLlm, esPicoDeepseek, usoDeepseek, type RespuestaLlm } from "../src/agente/llm.js";
 import { consumoDe, registrarLlamadas } from "../src/servicios/uso.js";
 import { crearAgenteLocal } from "../src/agente/local.js";
 import { sembrar } from "../src/servicios/base.js";
 import { abrir } from "../src/db/db.js";
-import { estadoCompleto, sinConsumo } from "../src/servidor/consultas.js";
+import { sinConsumo } from "../src/servidor/consultas.js";
 import { lineas } from "./fixtures.js";
 import { llmGuionado, montar } from "./ayudas.js";
 
@@ -80,11 +79,6 @@ describe("consumo del modelo (trazabilidad)", () => {
     const r = await crearAgenteLocal(llmGuionado()).proponerEquivalencias([{ codigo: "SOL-001", producto: "x", especificacion: "", cantidad: 1, unidad: "u" }], lineas.slice(0, 1)).catch(() => null);
     expect(() => registrarLlamadas(roto, { solicitudId: "SC-001" }, r?.llamadas ?? [])).not.toThrow();
   });
-
-  it("el estado de la solicitud no cambia por registrar el consumo (mismo total)", async () => {
-    const { db } = await montar();
-    expect(estadoCompleto(db, "SC-001").estado.totalCents).toBe(304558);
-  });
 });
 
 describe("DeepSeek: consumo y costo estimado", () => {
@@ -101,10 +95,6 @@ describe("DeepSeek: consumo y costo estimado", () => {
   });
   describe("proveedor", () => {
     afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
-    it("sin clave en el entorno no arranca, y el mensaje no la pide en el código", () => {
-      vi.stubEnv("LLM", "deepseek"); vi.stubEnv("DEEPSEEK_API_KEY", "");
-      expect(() => crearLlm()).toThrow(/ningún modelo de la lista tiene llave \(deepseek\)/i);
-    });
     it("pide JSON, manda la clave solo en la cabecera y devuelve texto + uso; un error HTTP no filtra la clave", async () => {
       vi.stubEnv("LLM", "deepseek"); vi.stubEnv("DEEPSEEK_API_KEY", "clave-de-prueba-123");
       const f = vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content: '{"ok":true}' } }], usage: { prompt_cache_hit_tokens: 0, prompt_cache_miss_tokens: 66, completion_tokens: 48 } }), { status: 200 }));

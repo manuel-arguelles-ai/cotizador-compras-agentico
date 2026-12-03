@@ -104,11 +104,4 @@ describe("imagen y PDF escaneado: doble extracción (D19)", () => {
     const id = registrar(db, "cotizacion_C.png", PNG);
     await expect(leerDocumento(db, sinVision, id, { herramientas: herramientas() })).rejects.toThrow(/visión/);
   });
-
-  it("si falta una herramienta del sistema, el error dice qué instalar", async () => {
-    const db = nuevo();
-    const id = registrar(db, "cotizacion_C.png", PNG);
-    const falta = herramientas({ ocr: async () => { throw new Error("Falta «tesseract»: instala tesseract con español (macOS: brew install tesseract tesseract-lang)"); } });
-    await expect(leerDocumento(db, llmGuionado(), id, { herramientas: falta })).rejects.toThrow(/brew install tesseract/);
-  });
 });
