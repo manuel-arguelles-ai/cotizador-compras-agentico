@@ -7,6 +7,7 @@ import { sembrar } from "../src/servicios/base.js";
 import { leerDocumento, registrarDocumento } from "../src/servicios/documentos.js";
 import { proponerEquivalencias } from "../src/servicios/equivalencias.js";
 import { equiv, lineas } from "./fixtures.js";
+import type { ProveedorId } from "../src/tipos.js";
 
 /** LLM falso con las respuestas correctas del caso. Cuenta cuántas líneas se le pidieron decidir. */
 export function llmGuionado() {
@@ -15,7 +16,7 @@ export function llmGuionado() {
     /** La visión devuelve lo mismo que el texto, salvo que una prueba la reemplace. */
     async completarConImagenes(sistema: string, usuario: string, _imagenes: unknown[]): Promise<string> { r.lecturasVision++; return r.completar(sistema, usuario); },
     async completar(_s: string, usuario: string): Promise<string> {
-      const m = usuario.match(/<cotizacion proveedor="([ABC])">/);
+      const m = usuario.match(/<cotizacion proveedor="([ABCD])">/);
       if (m) { r.extracciones++; return JSON.stringify({ lineas: lineas.filter((l) => l.proveedor === m[1]) }); }
       const pedidas = JSON.parse(usuario.split("<cotizacion>\n")[1]!.split("\n</cotizacion>")[0]!) as { indice_linea: number; proveedor: string; descripcion: string }[];
       r.lineasConsultadas += pedidas.length;
@@ -28,7 +29,7 @@ export function llmGuionado() {
   return r satisfies Llm & Record<string, unknown>;
 }
 
-export const ARCHIVOS: [string, "A" | "B" | "C"][] = [["cotizacion_proveedor_A.csv", "A"], ["cotizacion_proveedor_B.csv", "B"], ["cotizacion_proveedor_C.txt", "C"]];
+export const ARCHIVOS: [string, ProveedorId][] = [["cotizacion_proveedor_A.csv", "A"], ["cotizacion_proveedor_B.csv", "B"], ["cotizacion_proveedor_C.txt", "C"]];
 
 /** Base en memoria con el caso completo ya leído y las equivalencias propuestas. */
 export async function montar(solicitudId = "SC-001", db: Db = abrir(":memory:"), llm = llmGuionado()) {

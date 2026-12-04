@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { aOferta, precioNetoCents } from "../src/normalizar.js";
 import { mejorCompra } from "../src/optimizar.js";
-import type { LineaCotizada, Oferta } from "../src/tipos.js";
+import type { LineaCotizada, Oferta, ProveedorId } from "../src/tipos.js";
 
 /** Oferta con el precio publicado tal como lo daría la cotización (con o sin IGV). */
-const oferta = (proveedor: "A" | "B" | "C", base: number, precio: number, incluyeIgv: boolean, stock: number | null): Oferta =>
+const oferta = (proveedor: ProveedorId, base: number, precio: number, incluyeIgv: boolean, stock: number | null): Oferta =>
   aOferta({ proveedor, descripcion: `${proveedor}-${base}`, unidad_venta: "u", unidades_base_por_unidad_venta: base, precio_publicado: precio,
     precio_incluye_igv: incluyeIgv, stock, cita: "x" } as LineaCotizada, "X");
 

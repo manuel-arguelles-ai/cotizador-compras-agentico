@@ -4,14 +4,14 @@ import { calcularCompra } from "../src/calculo.js";
 import { cargarProveedores, cargarSolicitud } from "../src/datos.js";
 import { aOferta } from "../src/normalizar.js";
 import { estadoSolicitud } from "../src/servicios/gold.js";
-import type { Equivalencia, LineaCotizada } from "../src/tipos.js";
+import type { Equivalencia, LineaCotizada, ProveedorId } from "../src/tipos.js";
 import { montar } from "./ayudas.js";
 import { equiv, lineas } from "./fixtures.js";
 
 const solicitud = cargarSolicitud("data/sc02");
 const proveedores = cargarProveedores("data/sc02");
 
-const linea = (proveedor: "A" | "B" | "C", precio: number, base = 1): LineaCotizada => ({
+const linea = (proveedor: ProveedorId, precio: number, base = 1): LineaCotizada => ({
   proveedor, descripcion: `oferta ${proveedor}`, unidad_venta: "u", unidades_base_por_unidad_venta: base, precio_publicado: precio,
   precio_incluye_igv: false, stock: null, cita: "x",
 });

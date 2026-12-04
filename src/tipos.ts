@@ -14,8 +14,12 @@ export interface ItemSolicitado {
  * Lo produce el AGENTE (extracción); el código la valida y calcula con ella.
  * Regla: el agente extrae HECHOS (con cita textual), nunca hace aritmética.
  */
+/** Letras de proveedor admitidas: A, B, C y D. */
+export const PROVEEDOR_IDS = ["A", "B", "C", "D"] as const;
+export type ProveedorId = (typeof PROVEEDOR_IDS)[number];
+
 export const LineaCotizadaSchema = z.object({
-  proveedor: z.enum(["A", "B", "C"]),
+  proveedor: z.enum(PROVEEDOR_IDS),
   descripcion: z.string().min(1).max(300),
   /** Cómo se vende: "unidad", "caja de 10 paquetes", "docena", "saco 25 kg", "kilo"... */
   unidad_venta: z.string().min(1).max(120),
@@ -49,7 +53,7 @@ export type Equivalencia = z.infer<typeof EquivalenciaSchema>;
 export const MatchSchema = z.object({ equivalencias: z.array(EquivalenciaSchema) });
 
 export interface Proveedor {
-  id: "A" | "B" | "C";
+  id: ProveedorId;
   razon_social: string;
   contacto: string;
   correo: string;

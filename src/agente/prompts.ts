@@ -9,6 +9,7 @@
  * ejemplos, autoverificación), para que el prefijo se repita igual entre llamadas.
  */
 import { createHash } from "node:crypto";
+import { PROVEEDOR_IDS } from "../tipos.js";
 export type NombrePrompt = "extraccion" | "equivalencias";
 export type ClaveEditable = "rol" | "objetivo" | "contexto" | "pasos" | "ejemplos" | "autoverificacion";
 export type ClaveSistema = "fuente" | "formato" | "delimitadores";
@@ -172,7 +173,7 @@ export const huellaPrompt = (texto: string): string => createHash("sha256").upda
  */
 export function textosEnviables(nombre: NombrePrompt, c?: Componentes): { etapa: "lectura" | "lectura-vision" | "equivalencias"; texto: string }[] {
   if (nombre === "equivalencias") return [{ etapa: "equivalencias", texto: armarPrompt("equivalencias", c) }];
-  const letras = ["A", "B", "C"];
+  const letras: readonly string[] = PROVEEDOR_IDS;
   return [...letras.map((p) => ({ etapa: "lectura" as const, texto: armarPrompt("extraccion", c, p) })),
     ...letras.map((p) => ({ etapa: "lectura-vision" as const, texto: armarPromptVision(c, p) }))];
 }

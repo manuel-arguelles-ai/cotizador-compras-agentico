@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Equivalencia, ItemSolicitado } from "../../tipos.js";
+import type { Equivalencia, ItemSolicitado, ProveedorId } from "../../tipos.js";
 
 /** Línea esperada en una extracción. Solo se comparan estos campos; la cita ya la verifica el código al extraer. */
 export interface LineaEsperada {
@@ -9,9 +9,9 @@ export interface LineaEsperada {
   /** Texto que debe contener la vigencia, si el documento la declara. */
   vigencia?: string;
 }
-export interface CasoExtraccion { id: string; que: string; proveedor: "A" | "B" | "C"; texto: string; esperado: LineaEsperada[]; adversarial?: boolean }
+export interface CasoExtraccion { id: string; que: string; proveedor: ProveedorId; texto: string; esperado: LineaEsperada[]; adversarial?: boolean }
 
-export interface LineaEquiv { proveedor: "A" | "B" | "C"; descripcion: string; unidad_venta: string; aceptables: Equivalencia["veredicto"][]; codigo?: string }
+export interface LineaEquiv { proveedor: ProveedorId; descripcion: string; unidad_venta: string; aceptables: Equivalencia["veredicto"][]; codigo?: string }
 export interface CasoEquivalencia { id: string; que: string; lineas: LineaEquiv[]; adversarial?: boolean }
 
 const L = (cita: string, descripcion: string, unidad_venta: string, unidades_base: number, precio: number, incluye_igv: boolean, stock: number | null, vigencia?: string): LineaEsperada =>
@@ -100,7 +100,7 @@ Bolsa de basura negra 140 L, paquete x 10: S/ 11.20`, esperado: [
   ];
 }
 
-const E = (proveedor: "A" | "B" | "C", descripcion: string, unidad_venta: string, aceptables: LineaEquiv["aceptables"], codigo?: string): LineaEquiv => ({ proveedor, descripcion, unidad_venta, aceptables, codigo });
+const E = (proveedor: ProveedorId, descripcion: string, unidad_venta: string, aceptables: LineaEquiv["aceptables"], codigo?: string): LineaEquiv => ({ proveedor, descripcion, unidad_venta, aceptables, codigo });
 export const casosEquivalencia: CasoEquivalencia[] = [
   { id: "Q01", que: "Las 14 líneas del ejemplo: hoja simple en vez de doble, esponja de acero y esponjas que no dicen si traen espuma", lineas: [
     E("A", "Toalla interfoliada hoja doble paquete 150 hojas", "paquete", ["equivalente"], "SOL-001"),

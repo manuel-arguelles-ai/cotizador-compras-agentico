@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { calcularCompra, plazoEnHoras } from "../src/calculo.js";
-import type { Equivalencia, ItemSolicitado, LineaCotizada, Proveedor } from "../src/tipos.js";
+import type { Equivalencia, ItemSolicitado, LineaCotizada, Proveedor, ProveedorId } from "../src/tipos.js";
 
 describe("D09 · plazo de entrega normalizado a horas", () => {
   it("entiende inmediato, horas, días y semanas, con o sin tildes y mayúsculas", () => {
@@ -30,19 +30,19 @@ describe("D09 · plazo de entrega normalizado a horas", () => {
 
 describe("calcularCompra · desempate por plazo, estable frente al orden de entrada", () => {
   const item: ItemSolicitado = { codigo: "P1", producto: "Guantes", especificacion: "talla M", cantidad: 10, unidad: "unidad" };
-  const linea = (proveedor: "A" | "B" | "C"): LineaCotizada => ({ proveedor, descripcion: `Guantes ${proveedor}`, unidad_venta: "unidad", unidades_base_por_unidad_venta: 1,
+  const linea = (proveedor: ProveedorId): LineaCotizada => ({ proveedor, descripcion: `Guantes ${proveedor}`, unidad_venta: "unidad", unidades_base_por_unidad_venta: 1,
     precio_publicado: 2, precio_incluye_igv: false, stock: null, cita: "x" });
   const prov = (id: Proveedor["id"], plazo_entrega: string): Proveedor => ({ id, razon_social: id, contacto: "x", correo: "x@x.example.com", plazo_entrega, forma_pago: "Contado" });
   const eq = (i: number): Equivalencia => ({ indice_linea: i, codigo_solicitud: "P1", veredicto: "equivalente", motivo: "x", unidades_pedidas_por_unidad_venta: 1 });
 
-  const compra = (orden: ("A" | "B" | "C")[], proveedores: Proveedor[]) => {
+  const compra = (orden: (ProveedorId)[], proveedores: Proveedor[]) => {
     const lineas = orden.map(linea);
     return calcularCompra([item], lineas, lineas.map((_, i) => eq(i)), proveedores).compras.map((c) => c.proveedor);
   };
 
   it("a igual costo gana la entrega «Inmediato», sin importar el orden de las ofertas", () => {
     const ps = [prov("A", "72 horas"), prov("B", "Inmediato"), prov("C", "24 horas")];
-    for (const orden of [["A", "B", "C"], ["C", "B", "A"], ["B", "A", "C"], ["A", "C", "B"]] as ("A" | "B" | "C")[][]) expect(compra(orden, ps)).toEqual(["B"]);
+    for (const orden of [["A", "B", "C"], ["C", "B", "A"], ["B", "A", "C"], ["A", "C", "B"]] as (ProveedorId)[][]) expect(compra(orden, ps)).toEqual(["B"]);
   });
   it("«24 horas» gana a «2 días»", () => {
     const ps = [prov("A", "2 días"), prov("B", "24 horas")];

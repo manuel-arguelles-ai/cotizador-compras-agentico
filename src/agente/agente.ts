@@ -1,7 +1,7 @@
 import type { ZodType } from "zod";
 import { extraerJson, textoDeRespuesta, type Imagen, type Llm } from "./llm.js";
 import { armarPrompt, armarPromptVision, type Componentes } from "./prompts.js";
-import { ExtraccionSchema, MatchSchema, type Equivalencia, type ItemSolicitado, type LineaCotizada } from "../tipos.js";
+import { ExtraccionSchema, MatchSchema, type Equivalencia, type ItemSolicitado, type LineaCotizada, type ProveedorId } from "../tipos.js";
 
 /**
  * Contrato de seguridad (se explica en el README):
@@ -48,10 +48,10 @@ function formasDe(n: number): string[] {
 const apareceEn = (cita: string, n: number): boolean => formasDe(n).some((f) => cita.includes(f));
 
 /** Instrucciones de extracción, comunes al texto y a las imágenes (D32: 9 componentes; `prompt` permite probar un borrador). */
-const sistemaExtraccion = (proveedor: "A" | "B" | "C", prompt?: Componentes): string => armarPrompt("extraccion", prompt, proveedor);
+const sistemaExtraccion = (proveedor: ProveedorId, prompt?: Componentes): string => armarPrompt("extraccion", prompt, proveedor);
 
 /** REQUISITO 1 — el agente lleva cada cotización (CSV, CSV con otro separador, correo) al formato común. */
-export async function extraerCotizacion(llm: Llm, proveedor: "A" | "B" | "C", texto: string, prompt?: Componentes): Promise<LineaCotizada[]> {
+export async function extraerCotizacion(llm: Llm, proveedor: ProveedorId, texto: string, prompt?: Componentes): Promise<LineaCotizada[]> {
   const sistema = sistemaExtraccion(proveedor, prompt);
   const limpio = sinDelimitadores(limpiarTexto(texto));
   const usuario = `<cotizacion proveedor="${proveedor}">\n${limpio}\n</cotizacion>`;
@@ -75,7 +75,7 @@ export async function extraerCotizacion(llm: Llm, proveedor: "A" | "B" | "C", te
  * No hay texto contra el cual verificar la cita, así que esta lectura NO se usa sola: se contrasta
  * con la lectura por OCR (decisión D19) y, si discrepan, una persona confirma.
  */
-export async function extraerCotizacionVision(llm: Llm, proveedor: "A" | "B" | "C", imagenes: Imagen[], prompt?: Componentes): Promise<LineaCotizada[]> {
+export async function extraerCotizacionVision(llm: Llm, proveedor: ProveedorId, imagenes: Imagen[], prompt?: Componentes): Promise<LineaCotizada[]> {
   if (!llm.completarConImagenes) throw new Error(`El proveedor de modelo «${llm.nombre}» no admite imágenes`);
   const sistema = armarPromptVision(prompt, proveedor);
   const usuario = `<cotizacion proveedor="${proveedor}">\n(imágenes adjuntas: ${imagenes.length})\n</cotizacion>`;

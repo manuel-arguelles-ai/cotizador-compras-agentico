@@ -4,6 +4,7 @@ import { mejorCompra } from "../src/optimizar.js";
 import { calcularCompra as decidir } from "../src/calculo.js";
 import { cargarProveedores, cargarSolicitud } from "../src/datos.js";
 import { equiv, lineas } from "./fixtures.js";
+import type { ProveedorId } from "../src/tipos.js";
 
 const solicitud = cargarSolicitud("data/sc02");
 const proveedores = cargarProveedores("data/sc02");
@@ -21,7 +22,7 @@ describe("normalización de precios", () => {
 });
 
 describe("optimización", () => {
-  const of = (proveedor: "A" | "B" | "C", base: number, centavos: number, stock: number | null) =>
+  const of = (proveedor: ProveedorId, base: number, centavos: number, stock: number | null) =>
     ({ proveedor, codigoSolicitud: "X", descripcion: "x", unidadVenta: "u", baseXVenta: base, precioNetoCents: centavos, stock });
 
   it("respeta el stock y completa con la siguiente oferta", () => {

@@ -30,7 +30,7 @@ describe("D33 · trazabilidad de prompts: cada llamada guarda el texto exacto de
     expect(filas).toHaveLength(4); // la letra del proveedor cambia el texto de la lectura: tres huellas, más la de equivalencias
     for (const f of filas) expect(sha12(f.texto)).toBe(f.huella);
     const lecturas = filas.filter((f) => f.etapa === "lectura");
-    expect(lecturas.map((f) => f.texto.match(/del proveedor ([ABC])/)![1]).sort()).toEqual(["A", "B", "C"]);
+    expect(lecturas.map((f) => f.texto.match(/del proveedor ([ABCD])/)![1]).sort()).toEqual(["A", "B", "C"]);
     // Sin versión guardada activa, rige la recomendada del código.
     expect(filas.every((f) => f.origen === "recomendada" && f.version_id === null)).toBe(true);
   });

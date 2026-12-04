@@ -253,8 +253,8 @@ export function crearServidor(op: OpcionesServidor): { server: Server; token: st
     if (ruta === "/api/ejemplo") {
       const dirEjemplo = ejemplos.get(solicitudId);
       if (!dirEjemplo) throw new ErrorHttp(400, "Esta solicitud no tiene archivos de ejemplo");
-      for (const f of readdirSync(dirEjemplo).filter((x) => /^cotizacion_proveedor_[ABC]\./.test(x)).sort()) {
-        registrarDocumento(op.db, { solicitudId, proveedorId: f.match(/_([ABC])\./)![1]!, archivo: f, bytes: readFileSync(join(dirEjemplo, f)), canal: "ejemplo" });
+      for (const f of readdirSync(dirEjemplo).filter((x) => /^cotizacion_proveedor_[ABCD]\./.test(x)).sort()) {
+        registrarDocumento(op.db, { solicitudId, proveedorId: f.match(/_([ABCD])\./)![1]!, archivo: f, bytes: readFileSync(join(dirEjemplo, f)), canal: "ejemplo" });
       }
       return json(res, 200, { ok: true });
     }

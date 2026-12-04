@@ -5,7 +5,7 @@ import { herramientasReales, type Herramientas } from "../lectura/herramientas.j
 import { ejecutar, enTransaccion, evento, todos, uno, type Db } from "../db/db.js";
 import { comoAgente, type Agente, type Imagen, type Llm } from "../agente/index.js";
 import { conTraza } from "./uso.js";
-import type { LineaCotizada } from "../tipos.js";
+import type { LineaCotizada, ProveedorId } from "../tipos.js";
 
 export type Formato = "csv" | "txt" | "pdf" | "imagen";
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -70,7 +70,7 @@ const guardarTexto = (db: Db, documentoId: number, metodo: "pdftotext" | "ocr", 
 
 const aFila = (l: LineaCotizada): FilaCruda => ({ descripcion: l.descripcion, precio: l.precio_publicado, incluyeIgv: l.precio_incluye_igv, stock: l.stock });
 
-interface Ctx { db: Db; agente: Agente; h: Herramientas; id: number; solicitudId: string; proveedor: "A" | "B" | "C" }
+interface Ctx { db: Db; agente: Agente; h: Herramientas; id: number; solicitudId: string; proveedor: ProveedorId }
 
 /** Pide al agente una lectura y deja sus llamadas en la traza de esta solicitud y este documento. */
 const leerTexto = (c: Ctx, texto: string) => conTraza(c.db, { solicitudId: c.solicitudId, documentoId: c.id }, c.agente.leerTexto(c.proveedor, texto));
@@ -118,7 +118,7 @@ export interface ResultadoLectura { lineas: number; discrepancias: string[]; reu
  *   Imagen / PDF escaneado → OCR + agente, contra el modelo de visión.
  */
 export async function leerDocumento(db: Db, agenteOModelo: Agente | Llm, documentoId: number, opciones: { aceptarDiscrepancias?: boolean; herramientas?: Herramientas } = {}): Promise<ResultadoLectura> {
-  const doc = uno<{ solicitud_id: string; proveedor_id: "A" | "B" | "C"; formato: Formato; archivo: string; sha256: string }>(
+  const doc = uno<{ solicitud_id: string; proveedor_id: ProveedorId; formato: Formato; archivo: string; sha256: string }>(
     db, "SELECT solicitud_id, proveedor_id, formato, archivo, sha256 FROM documento WHERE id=?", documentoId);
   if (!doc) throw new Error(`No existe el documento ${documentoId}`);
   const existentes = uno<{ n: number }>(db, "SELECT COUNT(*) n FROM linea WHERE documento_id=?", documentoId)!.n;
@@ -146,9 +146,9 @@ export async function leerDocumento(db: Db, agenteOModelo: Agente | Llm, documen
   return { lineas: lineas.length, discrepancias, reutilizada: false };
 }
 
-export interface LineaGuardada { id: number; documentoId: number; proveedor: "A" | "B" | "C"; datos: LineaCotizada }
+export interface LineaGuardada { id: number; documentoId: number; proveedor: ProveedorId; datos: LineaCotizada }
 export function lineasDe(db: Db, solicitudId: string): LineaGuardada[] {
-  return todos<{ id: number; documento_id: number; proveedor_id: "A" | "B" | "C"; datos: string }>(
+  return todos<{ id: number; documento_id: number; proveedor_id: ProveedorId; datos: string }>(
     db, "SELECT l.id, l.documento_id, d.proveedor_id, l.datos FROM linea l JOIN documento d ON d.id=l.documento_id WHERE d.solicitud_id=? ORDER BY l.id", solicitudId,
   ).map((r) => ({ id: r.id, documentoId: r.documento_id, proveedor: r.proveedor_id, datos: JSON.parse(r.datos) as LineaCotizada }));
 }
