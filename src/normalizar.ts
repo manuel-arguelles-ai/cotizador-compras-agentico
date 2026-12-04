@@ -1,6 +1,6 @@
 import type { LineaCotizada, Oferta } from "./tipos.js";
 
-/** Texto normalizado: sin tildes, en minúsculas y sin signos. Base de las llaves del catálogo y de la lectura de plazos. */
+/** Texto normalizado: sin tildes, en minúsculas y sin signos. Base de las llaves del catálogo. */
 export const normalizar = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 export const IGV = 0.18;

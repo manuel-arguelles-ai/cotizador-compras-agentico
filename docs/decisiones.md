@@ -12,7 +12,7 @@ Cada decisión dice qué hice y por qué. Los comentarios del código las citan 
 | [D06](#d06--lo-dudoso) | Lo dudoso lo decide una persona, viendo su impacto |
 | [D07](#d07--comparación-de-precios) | Precio sin IGV exacto, por unidad pedida; solo se redondea el subtotal |
 | [D08](#d08--compra-de-menor-costo) | Programación dinámica exacta, con cajas cerradas y stock |
-| [D09](#d09--stock-plazo-y-forma-de-pago) | Stock no declarado = disponible; el plazo solo desempata |
+| [D09](#d09--stock-plazo-y-forma-de-pago) | Stock no declarado = disponible; el plazo, en horas, solo desempata |
 | [D10](#d10--órdenes-preliminares) | Una orden por proveedor con compras, siempre en borrador |
 | [D11](#d11--aprobación) | Aprobar deja registro, hora y huella; una orden cambiada pierde la aprobación |
 | [D12](#d12--envío) | Envío simulado: un `.eml` y solo a dominios de prueba |
@@ -72,7 +72,7 @@ Uso programación dinámica porque es exacta con cajas cerradas y stock limitado
 
 ## D09 · Stock, plazo y forma de pago
 
-Si un proveedor no declara stock, lo tomo como disponible y lo marco en la orden para que se confirme antes de aprobar. El plazo y la forma de pago no entran en el costo, porque busco el menor costo; el plazo solo desempata. Si el crédito tuviera un valor en dinero, entraría como una columna más del costo.
+Si un proveedor no declara stock, lo tomo como disponible y lo marco en la orden para que se confirme antes de aprobar. El plazo y la forma de pago no entran en el costo, porque busco el menor costo; el plazo solo desempata. Para desempatar, el plazo se lleva a horas: «Inmediato» o «mismo día» es 0, las horas cuentan como horas, los días ×24 y las semanas ×168, sin importar tildes ni mayúsculas; un plazo que no se entiende va al final. A igual plazo decide el id del proveedor, así el resultado no depende del orden en que llegan las ofertas. Si el crédito tuviera un valor en dinero, entraría como una columna más del costo.
 
 ## D10 · Órdenes preliminares
 
