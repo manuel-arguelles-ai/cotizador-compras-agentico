@@ -38,8 +38,11 @@ export class ErrorDelAgente extends Error {
 export interface Agente {
   /** Modelo o modelos que usa, para mostrar («deepseek:… → groq:…», o «remoto: http://…»). */
   readonly nombre: string;
-  /** Si puede leer imágenes. Si no, leer una imagen falla con un mensaje claro. */
-  readonly veImagenes: boolean;
+  /**
+   * Si puede leer imágenes. La webapp lo pregunta ANTES de llamar a cualquier modelo: sin visión, leer una imagen falla
+   * con un mensaje claro y sin gastar llamadas. El agente remoto lo consulta en su `/salud` (una vez por cliente).
+   */
+  puedeVerImagenes(): Promise<boolean>;
   /** Lleva el texto de una cotización al contrato común; cada línea con su cita verificada contra ese texto. */
   leerTexto(proveedor: LineaCotizada["proveedor"], texto: string): Promise<ConLlamadas<LineaCotizada[]>>;
   /** Lee la cotización directo de las imágenes (segunda lectura; se contrasta con la de OCR). */

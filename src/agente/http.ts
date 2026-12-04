@@ -34,7 +34,7 @@ export function crearServidorAgente(agente: Agente, token: string): Server {
     try {
       if (!autorizado(req)) return json(res, 401, { error: "No autorizado" });
       const ruta = (req.url ?? "").split("?")[0];
-      if (req.method === "GET" && ruta === "/salud") return json(res, 200, { ok: true, nombre: agente.nombre, veImagenes: agente.veImagenes });
+      if (req.method === "GET" && ruta === "/salud") return json(res, 200, { ok: true, nombre: agente.nombre, veImagenes: await agente.puedeVerImagenes() });
       if (req.method !== "POST") return json(res, 405, { error: "Método no permitido" });
       if (!(req.headers["content-type"] ?? "").startsWith("application/json")) return json(res, 415, { error: "Solo se acepta JSON" });
 

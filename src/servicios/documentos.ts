@@ -99,7 +99,8 @@ async function leerPdf(c: Ctx): Promise<Lectura> {
 
 /** Imagen o PDF escaneado: OCR + agente (cita verificada contra el texto del OCR) frente al modelo de visión. */
 async function leerConDobleExtraccion(c: Ctx, imagenes: Imagen[]): Promise<Lectura> {
-  if (!c.agente.veImagenes) throw new Error(`Para leer imágenes hace falta un modelo con visión; «${c.agente.nombre}» no la tiene`);
+  // Antes del OCR y de cualquier llamada al modelo: sin visión no se gasta nada.
+  if (!(await c.agente.puedeVerImagenes())) throw new Error(`Para leer imágenes hace falta un modelo con visión; «${c.agente.nombre}» no la tiene`);
   const ocr = (await Promise.all(imagenes.map((i) => c.h.ocr(i)))).join("\n\n");
   if (ocr.trim() === "") throw new Error("El OCR no encontró texto en el documento");
   guardarTexto(c.db, c.id, "ocr", ocr);

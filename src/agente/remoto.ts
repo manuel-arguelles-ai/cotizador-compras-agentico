@@ -1,5 +1,5 @@
 import type { ZodType } from "zod";
-import { RespuestaEquivalencias, RespuestaError, RespuestaLineas } from "./contrato.js";
+import { RespuestaEquivalencias, RespuestaError, RespuestaLineas, RespuestaSalud } from "./contrato.js";
 import { ErrorDelAgente, type Agente, type ConLlamadas } from "./puerto.js";
 
 /**
@@ -33,10 +33,25 @@ export function crearAgenteRemoto(o: { url: string; token: string; timeoutMs?: n
     const e = RespuestaError.safeParse(datos);
     throw new ErrorDelAgente(e.success ? e.data.error : `El agente en ${base} respondió ${r.status}`, e.success ? e.data.llamadas : []);
   };
+  // Si ve imágenes depende de los modelos configurados allá: se pregunta a su `/salud` una vez y se guarda la respuesta.
+  // Un fallo no se guarda, para volver a intentar en la siguiente lectura.
+  let vision: Promise<boolean> | null = null;
+  const consultarVision = async (): Promise<boolean> => {
+    const falla = (motivo: string) => new ErrorDelAgente(`No se pudo consultar si el agente en ${base} ve imágenes: ${motivo}`, []);
+    let r: Response;
+    try {
+      r = await fetch(`${base}/salud`, { headers: { Authorization: `Bearer ${o.token}` }, signal: AbortSignal.timeout(Math.min(o.timeoutMs ?? 10_000, 10_000)) });
+    } catch (e) {
+      throw falla((e as Error).name === "TimeoutError" ? "no respondió a tiempo" : "error de red");
+    }
+    if (!r.ok) throw falla(`respondió ${r.status}`);
+    const v = RespuestaSalud.safeParse(await r.json().catch(() => null));
+    if (!v.success) throw falla("su respuesta no cumple el contrato");
+    return v.data.veImagenes;
+  };
   return {
     nombre: `agente remoto (${base})`,
-    // Si el agente remoto no tiene visión, lo dice en su respuesta de error.
-    veImagenes: true,
+    puedeVerImagenes: () => (vision ??= consultarVision().catch((e: unknown) => { vision = null; throw e; })),
     leerTexto: (proveedor, texto) => pedir("/leer-texto", { proveedor, texto }, RespuestaLineas),
     leerImagenes: (proveedor, imagenes) => pedir("/leer-imagenes", { proveedor, imagenes: imagenes.map((i) => ({ mime: i.mime, base64: i.bytes.toString("base64") })) }, RespuestaLineas),
     proponerEquivalencias: (solicitud, lineas) => pedir("/equivalencias", { solicitud, lineas }, RespuestaEquivalencias),

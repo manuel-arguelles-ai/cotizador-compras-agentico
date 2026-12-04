@@ -47,7 +47,7 @@ async function grabando<T>(llm: Llm, etapa: Etapa, trabajo: (l: Llm) => Promise<
 export function crearAgenteLocal(llm: Llm): Agente {
   return {
     nombre: llm.nombre,
-    veImagenes: Boolean(llm.completarConImagenes),
+    puedeVerImagenes: async () => Boolean(llm.completarConImagenes),
     leerTexto: (proveedor, texto) => grabando(llm, "lectura", (l) => extraerCotizacion(l, proveedor, texto)),
     leerImagenes: (proveedor, imagenes) => grabando(llm, "lectura", (l) => extraerCotizacionVision(l, proveedor, imagenes)),
     proponerEquivalencias: (solicitud, lineas) => grabando(llm, "equivalencias", (l) => equivalencias(l, solicitud, lineas)),

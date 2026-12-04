@@ -8,6 +8,9 @@ import { crearAgenteLocal } from "../src/agente/local.js";
 import { crearAgenteRemoto } from "../src/agente/remoto.js";
 import { ErrorDelAgente } from "../src/agente/puerto.js";
 import { abrir, todos } from "../src/db/db.js";
+import type { Herramientas } from "../src/lectura/herramientas.js";
+import { sembrar } from "../src/servicios/base.js";
+import { leerDocumento, registrarDocumento } from "../src/servicios/documentos.js";
 import { estadoSolicitud } from "../src/servicios/gold.js";
 import { llmGuionado, montar } from "./ayudas.js";
 
@@ -62,7 +65,7 @@ describe("el agente corre como servicio aparte y la webapp lo usa por HTTP", () 
   });
 
   it("una respuesta que no cumple el contrato se rechaza en la webapp (no confía en la red)", async () => {
-    const falso = crearServidorAgente({ nombre: "x", veImagenes: false,
+    const falso = crearServidorAgente({ nombre: "x", puedeVerImagenes: async () => false,
       leerTexto: async () => ({ resultado: [{ proveedor: "A", descripcion: "", precio_publicado: -1 }] as never, llamadas: [] }),
       leerImagenes: async () => ({ resultado: [], llamadas: [] }), proponerEquivalencias: async () => ({ resultado: [], llamadas: [] }) }, TOKEN);
     await new Promise<void>((ok) => falso.listen(0, "127.0.0.1", ok));
@@ -83,5 +86,58 @@ describe("el agente corre como servicio aparte y la webapp lo usa por HTTP", () 
     expect(() => crearServidorAgente(crearAgenteLocal(modelo), "corto")).toThrow(/24 caracteres/);
     expect(() => crearAgente({ AGENTE_URL: url })).toThrow(/AGENTE_TOKEN/);
     expect(crearAgente({ AGENTE_URL: url, AGENTE_TOKEN: TOKEN }).nombre).toContain("remoto");
+  });
+});
+
+describe("la webapp pregunta al agente remoto si ve imágenes antes de llamar a ningún modelo (D27)", () => {
+  const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from("fake")]);
+  const herramientas = (): Herramientas & { llamadas: string[] } => {
+    const llamadas: string[] = [];
+    return { llamadas, pdfTexto: async () => { llamadas.push("pdfTexto"); return ""; }, pdfAImagenes: async () => { llamadas.push("pdfAImagenes"); return []; },
+      ocr: async () => { llamadas.push("ocr"); return "Toalla interfoliada de hoja doble: S/ 79.20 la caja de 12 paquetes." } };
+  };
+  /** Agente aparte cuyo modelo solo lee texto; cuenta los pedidos que recibe por ruta. */
+  async function agenteSinVision() {
+    const texto = llmGuionado();
+    const sinVision = { nombre: "solo-texto", completar: texto.completar };
+    const pedidos: string[] = [];
+    const s = crearServidorAgente(crearAgenteLocal(sinVision), TOKEN);
+    s.on("request", (req) => pedidos.push(`${req.method} ${req.url}`));
+    await new Promise<void>((ok) => s.listen(0, "127.0.0.1", ok));
+    return { texto, pedidos, url: `http://127.0.0.1:${(s.address() as AddressInfo).port}`, cerrar: () => new Promise<void>((ok) => s.close(() => ok())) };
+  }
+
+  it("agente remoto sin visión: leer una imagen falla con un mensaje claro, sin OCR y sin ninguna llamada al modelo", async () => {
+    const a = await agenteSinVision();
+    const db = abrir(":memory:");
+    sembrar(db, "data/sc02", "SC-001");
+    const id = registrarDocumento(db, { solicitudId: "SC-001", proveedorId: "C", archivo: "cotizacion_C.png", bytes: PNG }).id;
+    const h = herramientas();
+    await expect(leerDocumento(db, crearAgenteRemoto({ url: a.url, token: TOKEN }), id, { herramientas: h })).rejects.toThrow(/visión.*no la tiene/);
+    expect(a.texto.extracciones).toBe(0);
+    expect(h.llamadas).toEqual([]);
+    expect(todos(db, "SELECT id FROM uso_llm")).toEqual([]);
+    expect(a.pedidos).toEqual(["GET /salud"]);
+    await a.cerrar();
+  });
+
+  it("la capacidad se consulta una sola vez por cliente, y el agente local la informa sin red", async () => {
+    const a = await agenteSinVision();
+    const remoto = crearAgenteRemoto({ url: a.url, token: TOKEN });
+    expect(await remoto.puedeVerImagenes()).toBe(false);
+    expect(await remoto.puedeVerImagenes()).toBe(false);
+    expect(a.pedidos).toEqual(["GET /salud"]);
+    expect(await crearAgenteRemoto({ url, token: TOKEN }).puedeVerImagenes()).toBe(true);
+    expect(await crearAgenteLocal({ nombre: "t", completar: modelo.completar }).puedeVerImagenes()).toBe(false);
+    await a.cerrar();
+  });
+
+  it("si /salud no responde o no cumple el contrato, el error lo dice claro (y no queda guardado: se vuelve a intentar)", async () => {
+    const a = await agenteSinVision();
+    await a.cerrar();
+    const caido = crearAgenteRemoto({ url: a.url, token: TOKEN });
+    await expect(caido.puedeVerImagenes()).rejects.toThrow(/No se pudo consultar si el agente en .* ve imágenes/);
+    await expect(caido.puedeVerImagenes()).rejects.toThrow(/No se pudo consultar/);
+    await expect(crearAgenteRemoto({ url, token: "otro-token-de-prueba-cualquiera-000" }).puedeVerImagenes()).rejects.toThrow(/respondió 401/);
   });
 });
