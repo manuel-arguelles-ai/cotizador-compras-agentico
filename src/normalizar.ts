@@ -1,5 +1,8 @@
 import type { LineaCotizada, Oferta } from "./tipos.js";
 
+/** Texto normalizado: sin tildes, en minúsculas y sin signos. Base de las llaves del catálogo y de la lectura de plazos. */
+export const normalizar = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
 export const IGV = 0.18;
 /** 1 + IGV en centésimos (118): con él el precio sin IGV se guarda exacto como entero, sin decimales. */
 export const FACTOR_IGV = Math.round((1 + IGV) * 100);

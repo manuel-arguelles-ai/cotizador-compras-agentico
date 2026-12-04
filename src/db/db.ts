@@ -1,6 +1,7 @@
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+import { normalizar } from "../normalizar.js";
 import { ESQUEMA } from "./esquema.js";
 
 export type Db = DatabaseSync;
@@ -14,6 +15,7 @@ export function abrir(ruta: string = process.env.DB_PATH ?? "salida/compras.db")
   migrarRolAdmin(db);
   migrarFactor(db);
   migrarOrigenCatalogo(db);
+  migrarPresentacionCatalogo(db);
   migrarNotaPrompt(db);
   return db;
 }
@@ -28,6 +30,33 @@ function migrarFactor(db: Db): void {
 function migrarOrigenCatalogo(db: Db): void {
   const cols = db.prepare("PRAGMA table_info(catalogo_equivalencia)").all() as { name: string }[];
   if (cols.length > 0 && !cols.some((c) => c.name === "solicitud_id")) db.exec("ALTER TABLE catalogo_equivalencia ADD COLUMN solicitud_id TEXT");
+}
+
+/**
+ * Bases creadas antes de que la presentación entrara a la llave del catálogo: se reconstruye la tabla con `unidad_venta_norm`
+ * en la llave primaria. Cada fila vieja conserva todos sus datos y recibe la presentación normalizada que ya tenía guardada.
+ */
+function migrarPresentacionCatalogo(db: Db): void {
+  const cols = db.prepare("PRAGMA table_info(catalogo_equivalencia)").all() as { name: string }[];
+  if (cols.length === 0 || cols.some((c) => c.name === "unidad_venta_norm")) return;
+  // Como en el procedimiento oficial de SQLite para cambiar una tabla: sin revisar llaves foráneas mientras se copia (se copian las filas tal cual).
+  db.exec("PRAGMA foreign_keys = OFF");
+  try {
+    enTransaccion(db, () => copiarCatalogoConPresentacion(db));
+  } finally {
+    db.exec("PRAGMA foreign_keys = ON");
+  }
+}
+
+function copiarCatalogoConPresentacion(db: Db): void {
+  const datos = ["proveedor_id", "descripcion_norm", "producto_clave", "descripcion", "unidad_venta", "producto", "especificacion", "unidad", "veredicto", "factor", "aprobado_por", "aprobado_en", "solicitud_id"];
+  db.exec("ALTER TABLE catalogo_equivalencia RENAME TO catalogo_sin_presentacion");
+  db.exec(ESQUEMA); // solo crea lo que falta: la tabla con la llave nueva
+  const insertar = db.prepare(`INSERT INTO catalogo_equivalencia(unidad_venta_norm, ${datos.join(", ")}) VALUES (?${",?".repeat(datos.length)})`);
+  for (const f of db.prepare(`SELECT ${datos.join(", ")} FROM catalogo_sin_presentacion`).all() as Record<string, SQLInputValue>[]) {
+    insertar.run(normalizar(String(f.unidad_venta)), ...datos.map((c) => f[c] ?? null));
+  }
+  db.exec("DROP TABLE catalogo_sin_presentacion");
 }
 
 /** Bases creadas antes de la nota de cambio de las instrucciones (D32). */

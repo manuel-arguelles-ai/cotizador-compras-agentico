@@ -70,9 +70,10 @@ CREATE TABLE IF NOT EXISTS equivalencia (
 );
 -- Catálogo de equivalencias validadas por una persona. La llave es el PRODUCTO PEDIDO (producto + especificación + unidad), no el código
 -- de la solicitud, que solo vale dentro de ella. Guarda también la conversión (cuántas unidades pedidas trae una unidad de venta).
+-- La línea del proveedor se identifica por descripción Y presentación: cada presentación tiene su propio factor.
 CREATE TABLE IF NOT EXISTS catalogo_equivalencia (
   proveedor_id TEXT NOT NULL REFERENCES proveedor(id),
-  descripcion_norm TEXT NOT NULL, producto_clave TEXT NOT NULL,
+  descripcion_norm TEXT NOT NULL, unidad_venta_norm TEXT NOT NULL, producto_clave TEXT NOT NULL,
   descripcion TEXT NOT NULL, unidad_venta TEXT NOT NULL,
   producto TEXT NOT NULL, especificacion TEXT NOT NULL, unidad TEXT NOT NULL,
   veredicto TEXT NOT NULL CHECK (veredicto IN ('equivalente','no_equivalente')),
@@ -80,7 +81,7 @@ CREATE TABLE IF NOT EXISTS catalogo_equivalencia (
   aprobado_por TEXT NOT NULL REFERENCES usuario(id), aprobado_en TEXT NOT NULL,
   /** Solicitud en la que una persona validó esta equivalencia (para saber de dónde salió). */
   solicitud_id TEXT,
-  PRIMARY KEY (proveedor_id, descripcion_norm, producto_clave)
+  PRIMARY KEY (proveedor_id, descripcion_norm, unidad_venta_norm, producto_clave)
 );
 
 -- GOLD

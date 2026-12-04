@@ -23,7 +23,7 @@ Cada decisión dice qué hice y por qué. Los comentarios del código las citan 
 | [D17](#d17--plataforma) | Código propio, con el mismo diseño que tendría en una plataforma de agentes |
 | [D18](#d18--capas-de-datos) | SQLite con capas bronce, silver y gold, portable a Postgres |
 | [D19](#d19--formatos-de-entrada) | CSV, TXT, PDF e imagen; las imágenes se leen dos veces |
-| [D20](#d20--catálogo-de-equivalencias) | Lo que valida una persona se reutiliza; nada se borra |
+| [D20](#d20--catálogo-de-equivalencias) | Lo que valida una persona se reutiliza por producto y presentación, y se vuelve a verificar; nada se borra |
 | [D21](#d21--interfaz) | La solicitud es el eje; flujo por etapas |
 | [D22](#d22--hoja-de-ruta-visible) | Lo no construido se muestra plegado y marcado como pendiente |
 | [D23](#d23--documento-de-la-orden) | Documento de la orden en Markdown, generado desde la base |
@@ -116,7 +116,7 @@ Un despachador detecta el formato por extensión y por contenido. CSV y TXT se l
 
 ## D20 · Catálogo de equivalencias
 
-Lo que una persona valida, al decidir una duda o al aprobar una orden, pasa a un catálogo que se reutiliza en las cotizaciones siguientes, sin volver a preguntarle al modelo. Se reutiliza solo si el producto pedido coincide exactamente. Las líneas descartadas no se borran: quedan con su motivo y su origen.
+Lo que una persona valida, al decidir una duda o al aprobar una orden, pasa a un catálogo que se reutiliza en las cotizaciones siguientes, sin volver a preguntarle al modelo. Se reutiliza solo si el producto pedido coincide exactamente. La línea del proveedor se identifica por su descripción y su presentación: un mismo producto en «paquete» y en «caja de 10 paquetes» son dos entradas, cada una con su factor de conversión, y al aprobar se guarda la presentación que de verdad se compró. Lo que sale del catálogo pasa por la misma revisión del factor que lo que propone el agente: si el factor no se justifica con el texto de la línea nueva, la línea queda dudosa. Las líneas descartadas no se borran: quedan con su motivo y su origen.
 
 ## D21 · Interfaz
 

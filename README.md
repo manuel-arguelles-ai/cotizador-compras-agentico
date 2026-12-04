@@ -102,7 +102,7 @@ El agente **nunca hace aritmética** ni decide con dinero: todo total se puede r
 ## Arquitectura de datos (SQLite)
 
 - **Bronce:** `documento` (archivo original, huella SHA-256) y `documento_texto` (texto de `pdftotext` u OCR).
-- **Silver:** `linea` (contrato validado) y `equivalencia` (propuesta del agente y decisión final), más `catalogo_equivalencia` (lo validado por una persona, reutilizable; su llave es el producto pedido —producto, especificación y unidad—, no el código de la solicitud).
+- **Silver:** `linea` (contrato validado) y `equivalencia` (propuesta del agente y decisión final), más `catalogo_equivalencia` (lo validado por una persona, reutilizable; su llave es la línea del proveedor —descripción y presentación— y el producto pedido —producto, especificación y unidad—, no el código de la solicitud).
 - **Gold:** `orden`, `orden_linea` y `aprobacion`. `evento` es el historial: solo se agrega (triggers impiden editar o borrar).
 
 El esquema está en `src/db/esquema.ts` y es portable a Postgres (los JSON pasarían a `jsonb`).
@@ -160,7 +160,7 @@ ORDER BY u.id DESC;
 - Precio anómalo: con dos o tres proveedores la mediana es frágil (un solo precio extremo mueve la referencia); por eso la oferta apartada se muestra con su motivo.
 - La programación dinámica es exacta para estos tamaños; con tramos de precio, fletes o mínimos por pedido habría que pasar a programación lineal entera.
 - **Conversión de unidades:** la propone el agente al comparar con lo pedido (p. ej. «fardo de 100 bolsas» = 10 «paquete de 10») y **el código la revisa**: debe salir del texto de la oferta (un número, «docena», o el cociente entre la oferta y lo pedido), y una oferta por peso no cubre unidades; si no, la línea queda dudosa. El comparativo muestra la conversión en cada línea. Lo que la revisión no puede ver (un número del texto bien escrito pero mal elegido) depende de que la persona lo note.
-- **Catálogo de equivalencias:** solo guarda lo que una persona validó (decidió una duda o el Jefe aprobó la orden). Se reutiliza únicamente si el producto pedido coincide **exactamente** en nombre, especificación y unidad (tras normalizar tildes y signos); una variante de redacción vuelve a pasar por el agente. Un catálogo maestro de productos con identificador propio queda como hoja de ruta.
+- **Catálogo de equivalencias:** solo guarda lo que una persona validó (decidió una duda o el Jefe aprobó la orden). Se reutiliza únicamente si el producto pedido coincide **exactamente** en nombre, especificación y unidad, y la línea del proveedor en descripción y presentación (tras normalizar tildes y signos); una variante de redacción vuelve a pasar por el agente. Cada presentación guarda su propio factor, y lo reutilizado vuelve a pasar por la revisión del factor: si no sale del texto de la línea nueva, queda dudoso. Un catálogo maestro de productos con identificador propio queda como hoja de ruta.
 - El agente puede variar entre corridas (por eso existe la evaluación y la regla «lo dudoso va a una persona»).
 - El PDF de una orden se obtiene con «Imprimir / PDF» del navegador desde el documento Markdown generado; no se genera desde el servidor.
 

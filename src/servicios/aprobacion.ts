@@ -46,8 +46,11 @@ export function aprobarOrden(db: Db, a: { solicitudId: string; ordenCodigo: stri
     // Aprobar una orden también valida las equivalencias que la sustentan: pasan al catálogo reutilizable
     // (sin pisar lo que una persona ya hubiera decidido a mano).
     for (const l of orden.lineas) {
+      // La línea comprada se identifica por descripción, presentación y producto pedido, con equivalencia final «equivalente»:
+      // un proveedor puede ofrecer el mismo producto en dos presentaciones con factores distintos.
       const f = uno<{ datos: string; factor: number | null }>(db, `SELECT l.datos, e.factor FROM linea l JOIN documento d ON d.id=l.documento_id JOIN equivalencia e ON e.linea_id=l.id
-        WHERE d.solicitud_id=? AND d.proveedor_id=? AND json_extract(l.datos,'$.descripcion')=? LIMIT 1`, a.solicitudId, l.proveedor, l.descripcion);
+        WHERE d.solicitud_id=? AND d.proveedor_id=? AND json_extract(l.datos,'$.descripcion')=? AND json_extract(l.datos,'$.unidad_venta')=?
+          AND e.codigo_solicitud=? AND e.veredicto_final='equivalente' ORDER BY l.id LIMIT 1`, a.solicitudId, l.proveedor, l.descripcion, l.unidadVenta, l.codigoSolicitud);
       if (f) guardarEnCatalogo(db, { solicitudId: a.solicitudId, codigo: l.codigoSolicitud, proveedorId: l.proveedor, linea: JSON.parse(f.datos) as LineaCotizada,
         veredicto: "equivalente", factor: f.factor, usuarioId: a.usuarioId, cuando: new Date().toISOString(), pisar: false });
     }

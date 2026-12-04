@@ -19,15 +19,22 @@ export async function proponerEquivalencias(db: Db, agenteOModelo: Agente | Llm,
   const pendientes = lineasDe(db, solicitudId).filter((l) => !hechas.has(l.id));
 
   let deMatriz = 0;
+  const revisadas: string[] = [];
   const paraAgente: typeof pendientes = [];
   enTransaccion(db, () => {
     for (const l of pendientes) {
       // Solo se reutiliza si el PRODUCTO PEDIDO es el mismo (producto, especificación y unidad); el código de la solicitud no cuenta.
-      const m = buscarEnCatalogo(db, l.proveedor, l.datos.descripcion, items);
+      const m = buscarEnCatalogo(db, l.proveedor, l.datos, items);
       if (!m) { paraAgente.push(l); continue; }
+      const origen = `Catálogo: validada por ${m.nombre} el ${m.aprobadoEn.slice(0, 10)}${m.solicitudId ? ` en ${m.solicitudId}` : ""}`;
+      // Lo reutilizado pasa por la misma revisión del factor que lo propuesto por el agente: si no se justifica con el texto de ESTA línea, queda dudosa.
+      const item = items.find((i) => i.codigo === m.codigo);
+      const duda = m.veredicto === "equivalente" && item ? verificarFactor(item, l.datos, m.factor ?? 0) : null;
+      if (duda) revisadas.push(`«${l.datos.descripcion}»: ${duda}`);
       ejecutar(db, `INSERT INTO equivalencia(linea_id, codigo_solicitud, veredicto_agente, motivo_agente, origen, veredicto_final, motivo_humano, factor)
-                    VALUES (?,?,?,?,?,?,?,?)`, l.id, m.codigo, m.veredicto, "Reutilizada del catálogo de equivalencias", "matriz", m.veredicto,
-        `Catálogo: validada por ${m.nombre} el ${m.aprobadoEn.slice(0, 10)}${m.solicitudId ? ` en ${m.solicitudId}` : ""}`, m.factor);
+                    VALUES (?,?,?,?,?,?,?,?)`, l.id, m.codigo, m.veredicto,
+        duda ? `Reutilizada del catálogo de equivalencias (${origen}) · Revisión del código: ${duda}` : "Reutilizada del catálogo de equivalencias", "matriz",
+        duda ? "dudoso" : m.veredicto, duda ? null : origen, m.factor);
       deMatriz++;
     }
   });
@@ -36,23 +43,24 @@ export async function proponerEquivalencias(db: Db, agenteOModelo: Agente | Llm,
     const agente = comoAgente(agenteOModelo);
     const propuestas = await conTraza(db, { solicitudId }, agente.proponerEquivalencias(items, paraAgente.map((l) => l.datos)));
     enTransaccion(db, () => {
-      const revisadas: string[] = [];
+      const revisadasAgente: string[] = [];
       for (const e of propuestas) {
         const l = paraAgente[e.indice_linea]!;
         // El código revisa el factor de conversión del agente; si no se puede justificar con el texto, la línea queda dudosa.
         const item = items.find((i) => i.codigo === e.codigo_solicitud);
         const duda = e.veredicto === "equivalente" && item ? verificarFactor(item, l.datos, e.unidades_pedidas_por_unidad_venta ?? 0) : null;
-        if (duda) revisadas.push(`«${l.datos.descripcion}»: ${duda}`);
+        if (duda) revisadasAgente.push(`«${l.datos.descripcion}»: ${duda}`);
         ejecutar(db, `INSERT INTO equivalencia(linea_id, codigo_solicitud, veredicto_agente, motivo_agente, origen, veredicto_final, factor)
                       VALUES (?,?,?,?,?,?,?)`, l.id, e.codigo_solicitud, e.veredicto, duda ? `${e.motivo} · Revisión del código: ${duda}` : e.motivo, "agente",
           duda ? "dudoso" : e.veredicto, e.unidades_pedidas_por_unidad_venta ?? null);
       }
       const n = (v: string) => propuestas.filter((e) => e.veredicto === v).length;
       evento(db, { solicitud: solicitudId, actor: "agente", paso: "equivalencias", detalle: `Equivalencias propuestas (modelo ${comoAgente(agenteOModelo).nombre}): ${n("equivalente")} equivalentes, ${n("no_equivalente")} no equivalentes, ${n("dudoso")} dudosas` });
-      if (revisadas.length) evento(db, { solicitud: solicitudId, actor: "codigo", paso: "equivalencias", detalle: `El código pasó a dudosa(s) ${revisadas.length} equivalencia(s) por su factor de conversión: ${revisadas.join(" | ")}` });
+      if (revisadasAgente.length) evento(db, { solicitud: solicitudId, actor: "codigo", paso: "equivalencias", detalle: `El código pasó a dudosa(s) ${revisadasAgente.length} equivalencia(s) por su factor de conversión: ${revisadasAgente.join(" | ")}` });
     });
   }
   if (deMatriz > 0) evento(db, { solicitud: solicitudId, actor: "codigo", paso: "equivalencias", detalle: `${deMatriz} equivalencia(s) reutilizada(s) del catálogo de equivalencias, sin consultar al agente` });
+  if (revisadas.length) evento(db, { solicitud: solicitudId, actor: "codigo", paso: "equivalencias", detalle: `El código pasó a dudosa(s) ${revisadas.length} equivalencia(s) del catálogo por su factor de conversión: ${revisadas.join(" | ")}` });
   recalcular(db, solicitudId);
   return { deMatriz, deAgente: paraAgente.length };
 }
