@@ -1,6 +1,6 @@
 # Decisiones, uso de IA y limitaciones
 
-El detalle de las 32 decisiones, cada una con su porqué, está en [`docs/decisiones.md`](docs/decisiones.md).
+El detalle de las 33 decisiones, cada una con su porqué, está en [`docs/decisiones.md`](docs/decisiones.md).
 
 ## Decisiones
 

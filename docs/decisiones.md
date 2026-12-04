@@ -36,6 +36,7 @@ Cada decisión dice qué hice y por qué. Los comentarios del código las citan 
 | [D30](#d30--configuración-desde-el-panel-del-admin) | Parámetros y prompts se cambian desde el panel del admin, sin tocar código |
 | [D31](#d31--llaves-cifradas-desde-el-panel) | Las llaves de los modelos se cargan desde el panel, cifradas y sin volver a mostrarse |
 | [D32](#d32--instrucciones-del-asistente-en-9-componentes) | Las instrucciones del asistente se editan por componentes, con nota obligatoria y probadas antes de activarse |
+| [D33](#d33--trazabilidad-de-prompts) | Cada llamada al modelo queda unida al texto exacto de sus instrucciones, y cada cambio de instrucciones queda en el historial |
 
 ## D01 · Lenguaje y forma
 
@@ -187,3 +188,12 @@ Cada prompt se arma con 9 componentes, en un orden fijo que pone primero lo esta
 - **Nota obligatoria:** cada versión nueva se guarda con una nota que explica el cambio. La huella sale del prompt completo, la misma que muestra el Dashboard (D29), y el historial deja comparar dos versiones línea por línea.
 - **Probar antes de activar:** el botón «Probar» corre el borrador y la versión activa sobre el caso de ejemplo y marca si el borrador empeora: menos casos correctos, más errores graves o menos intentos de inyección resistidos. Activar sin probar, o con un resultado peor, pide confirmación. Si el agente corre en otra máquina (D27), la prueba se hace allá.
 - **Orden de los modelos:** el respaldo de texto y de visión se ve como una lista que se reordena con subir y bajar, y se pueden agregar o quitar modelos. El panel avisa si un modelo no tiene llave o si la lista queda sin respaldo, y siempre se puede volver al orden automático.
+
+## D33 · Trazabilidad de prompts
+
+Con una huella sola no basta: si no está el texto, no se puede saber qué se le pidió al modelo. Por eso cada llamada queda unida al texto exacto de sus instrucciones.
+- **Texto exacto:** la tabla `prompt_enviado` guarda una vez cada texto de sistema que se envió, con su huella, el paso y la fecha en que se envió por primera vez. Toda huella de `uso_llm` tiene ahí su texto. Solo se agrega: los triggers impiden editar o borrar, como en `uso_llm`.
+- **Una sola huella:** es el SHA-256 del texto que se envía, recortado a 12 caracteres, y la calcula una sola función que usan el agente, el panel y el historial de versiones. La lectura cambia con la letra del proveedor y con la nota de imágenes, así que una versión produce varios textos. La huella que muestra el panel es la del texto de equivalencias o la de la lectura del proveedor A; los demás textos se enlazan a la misma versión por `version_id`.
+- **De dónde salió:** al guardar un texto se reconoce si viene de la versión recomendada del código o de una versión guardada. Si el agente corre en otra máquina con otras instrucciones (D27), el texto se guarda igual, sin origen.
+- **Agente remoto:** el texto viaja con cada llamada, con un tope de largo, y la webapp lo valida otra vez. Si el texto no corresponde a su huella, no se guarda; la llamada sí queda en `uso_llm`.
+- **Cambios en el historial:** guardar una versión, activar otra o volver a la recomendada deja un evento con quién lo hizo, qué prompt, qué versión y su huella. `prompt_activo` solo dice qué rige hoy; el historial dice desde cuándo.

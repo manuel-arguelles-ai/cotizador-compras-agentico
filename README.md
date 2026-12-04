@@ -2,7 +2,7 @@
 
 Prototipo de un sistema de compras con un agente de IA: lee las cotizaciones de varios proveedores, propone qué producto equivale a cuál, calcula la compra de menor costo y prepara las órdenes de compra. **Ninguna orden es final sin la aprobación explícita de una persona.**
 
-Las **32 decisiones** del diseño, cada una con su porqué, están en [`docs/decisiones.md`](docs/decisiones.md).
+Las **33 decisiones** del diseño, cada una con su porqué, están en [`docs/decisiones.md`](docs/decisiones.md).
 
 ## Dos piezas que se pueden separar
 
@@ -43,7 +43,7 @@ El modelo principal siempre tiene respaldo: si DeepSeek falla (sin saldo, caído
 
 **Panel del administrador** (usuario «Manuel · Admin»):
 - **Dashboard:** autonomía del agente, intervención humana, dudas, respaldos, fallas, tiempos, costo, compras y ahorro del optimizador (D29).
-- **Configuración:** sin tocar código (D30, D31, D32).
+- **Configuración:** sin tocar código (D30, D31, D32), con cada cambio de instrucciones en el historial (D33).
   - Orden de respaldo y modelo de cada proveedor, umbrales de los avisos.
   - Reglas de los prompts, con versiones y vuelta al original.
   - Llaves cifradas, con un botón para probarlas. Para cargarlas desde el panel, el servidor necesita `CONFIG_CLAVE_MAESTRA` en su `.env` (`openssl rand -hex 32`).
@@ -122,7 +122,7 @@ La interfaz se probó con tres «jueces de sentido común» (usuarios simulados 
 
 ## Pruebas y evaluación del agente
 
-`npm test` ejecuta 193 pruebas (núcleo, servicios sobre SQLite, formatos, servidor, proveedores del modelo, inyección, agente por HTTP, arquitectura, configuración, llaves cifradas y evaluador) con un modelo falso: no usan red, son rápidas y repetibles. El optimizador se compara con la búsqueda exhaustiva en 300 casos al azar con semilla fija, y los totales del ejemplo sc02 (S/ 2.581,00 sin IGV, S/ 3.045,58 con IGV) se verificaron con una búsqueda exhaustiva independiente.
+`npm test` ejecuta 205 pruebas (núcleo, servicios sobre SQLite, formatos, servidor, proveedores del modelo, inyección, agente por HTTP, arquitectura, configuración, llaves cifradas y evaluador) con un modelo falso: no usan red, son rápidas y repetibles. El optimizador se compara con la búsqueda exhaustiva en 300 casos al azar con semilla fija, y los totales del ejemplo sc02 (S/ 2.581,00 sin IGV, S/ 3.045,58 con IGV) se verificaron con una búsqueda exhaustiva independiente.
 
 `npm run evaluar` mide al **agente real** con un conjunto de referencia: 11 casos de extracción (formatos nuevos, separador de miles, IGV en el pie, conversión de presentaciones, dos inyecciones) y 2 de equivalencias. Reporta aciertos por campo, consistencia entre corridas (pass^k), errores graves de equivalencia y si el agente resistió las inyecciones. El informe queda en `salida/evaluacion.md`.
 
@@ -143,7 +143,15 @@ Además se probó el flujo completo con las APIs reales: con una cotización **e
 
 ## Trazabilidad del consumo del modelo
 
-Cada llamada al modelo deja una fila en `uso_llm` (solo agregado, como el historial): paso (lectura, lectura con visión, equivalencias), documento, si fue reintento, tokens de entrada / salida / caché, costo cuando el proveedor lo informa, tiempo y la huella SHA-256 de las instrucciones enviadas (identifica la versión del prompt). Se ve en la pestaña **Consumo** de cada solicitud y un resumen por paso queda en el **Historial**. Con DeepSeek el costo es una estimación con su tarifa publicada (valle o pico según la hora); Groq y Gemini no lo informan y no se inventa. Si respondió un proveedor de respaldo, la traza guarda cuál fue. La evaluación (`npm run evaluar`) todavía no se mide. Referencia: un análisis completo de un caso con DeepSeek cuesta cerca de USD 0,007.
+Cada llamada al modelo deja una fila en `uso_llm` (solo agregado, como el historial): paso (lectura, lectura con visión, equivalencias), documento, si fue reintento, tokens de entrada / salida / caché, costo cuando el proveedor lo informa, tiempo y la huella SHA-256 de las instrucciones enviadas. El texto exacto de esas instrucciones queda en `prompt_enviado`, una vez por huella y también solo agregado, con la versión de la que salió (la recomendada o una guardada); así cada llamada se puede leer con lo que de verdad se le pidió al modelo, también cuando el agente corre aparte (D33). Se ve en la pestaña **Consumo** de cada solicitud y un resumen por paso queda en el **Historial**. Con DeepSeek el costo es una estimación con su tarifa publicada (valle o pico según la hora); Groq y Gemini no lo informan y no se inventa. Si respondió un proveedor de respaldo, la traza guarda cuál fue. La evaluación (`npm run evaluar`) todavía no se mide. Referencia: un análisis completo de un caso con DeepSeek cuesta cerca de USD 0,007.
+
+Para revisarlo en la base (por ejemplo, con DBeaver):
+
+```sql
+SELECT u.id, u.ts, u.solicitud_id, u.etapa, u.modelo, u.prompt_huella, p.origen, p.version_id, p.texto
+FROM uso_llm u LEFT JOIN prompt_enviado p ON p.huella = u.prompt_huella
+ORDER BY u.id DESC;
+```
 
 ## Suposiciones y límites conocidos
 
@@ -185,5 +193,5 @@ src/servidor/          servidor local y consultas
 public/                interfaz (HTML, CSS y JS propios)
 data/                  casos: sc01 (propio, no se sube), sc02 y sc03 (inventados)
 test/                  pruebas
-docs/decisiones.md     las 32 decisiones del diseño
+docs/decisiones.md     las 33 decisiones del diseño
 ```
