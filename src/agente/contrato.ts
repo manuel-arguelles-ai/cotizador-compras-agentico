@@ -18,6 +18,8 @@ export const LlamadaSchema = z.object({
   etapa: z.enum(["lectura", "lectura-vision", "equivalencias"]), modelo: z.string().max(200), reintento: z.boolean(), ok: z.boolean(),
   entrada: z.number().nullable(), salida: z.number().nullable(), cacheLectura: z.number().nullable(), cacheEscritura: z.number().nullable(),
   costoUsd: z.number().nullable(), ms: z.number(), promptHuella: z.string().max(64),
+  // Texto exacto de sistema (D33). El tope cubre de sobra el prompt más largo que se puede armar desde el panel.
+  promptTexto: z.string().max(60_000).optional(),
 });
 const Llamadas = z.array(LlamadaSchema).max(100);
 

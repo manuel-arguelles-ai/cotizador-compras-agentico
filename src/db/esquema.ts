@@ -115,6 +115,18 @@ CREATE TRIGGER IF NOT EXISTS uso_llm_sin_update BEFORE UPDATE ON uso_llm
 CREATE TRIGGER IF NOT EXISTS uso_llm_sin_delete BEFORE DELETE ON uso_llm
   BEGIN SELECT RAISE(ABORT, 'uso_llm es de solo agregado'); END;
 
+-- Texto exacto de las instrucciones de sistema enviadas al modelo (D33): una fila por huella, la primera vez que se envía.
+-- uso_llm.prompt_huella apunta aquí. origen/version_id dicen de dónde salió el texto: la versión recomendada del código o una
+-- versión guardada (NULL si no se reconoce, por ejemplo un agente remoto configurado en otra máquina). Solo se agrega.
+CREATE TABLE IF NOT EXISTS prompt_enviado (
+  huella TEXT PRIMARY KEY, etapa TEXT NOT NULL, texto TEXT NOT NULL, primera_vez TEXT NOT NULL,
+  origen TEXT CHECK (origen IN ('recomendada','version')), version_id INTEGER REFERENCES prompt_version(id)
+);
+CREATE TRIGGER IF NOT EXISTS prompt_enviado_sin_update BEFORE UPDATE ON prompt_enviado
+  BEGIN SELECT RAISE(ABORT, 'prompt_enviado es de solo agregado'); END;
+CREATE TRIGGER IF NOT EXISTS prompt_enviado_sin_delete BEFORE DELETE ON prompt_enviado
+  BEGIN SELECT RAISE(ABORT, 'prompt_enviado es de solo agregado'); END;
+
 -- Historial: solo se agrega (los triggers impiden editar o borrar).
 CREATE TABLE IF NOT EXISTS evento (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

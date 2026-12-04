@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
 import { equivalencias, extraerCotizacion, extraerCotizacionVision } from "./agente.js";
 import type { Llm, RespuestaLlm } from "./llm.js";
+import { huellaPrompt } from "./prompts.js";
 import { ErrorDelAgente, type Agente, type ConLlamadas, type Etapa, type Imagen, type Llamada } from "./puerto.js";
 
 /**
@@ -16,7 +16,7 @@ function conGrabadora(llm: Llm, etapaTexto: Etapa): { llm: Llm; llamadas: Llamad
       llamadas.push({
         etapa, modelo: (r && typeof r !== "string" && r.modelo) || llm.nombre, reintento: usuario.includes("Tu respuesta anterior fue rechazada"), ok: r !== null,
         entrada: uso?.entrada ?? null, salida: uso?.salida ?? null, cacheLectura: uso?.cacheLectura ?? null, cacheEscritura: uso?.cacheEscritura ?? null,
-        costoUsd: uso?.costoUsd ?? null, ms: Math.round(performance.now() - t0), promptHuella: createHash("sha256").update(sistema).digest("hex").slice(0, 12),
+        costoUsd: uso?.costoUsd ?? null, ms: Math.round(performance.now() - t0), promptHuella: huellaPrompt(sistema), promptTexto: sistema,
       });
     };
     let r: string | RespuestaLlm;

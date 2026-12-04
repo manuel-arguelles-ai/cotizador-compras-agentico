@@ -6,7 +6,7 @@ import { crearAgenteRemoto } from "./remoto.js";
 export type { Agente, Etapa, Imagen, Llamada } from "./puerto.js";
 export type { Llm } from "./llm.js";
 export { ErrorDelAgente } from "./puerto.js";
-export { armarPrompt, COMPONENTES, componentesVigentes, fijarPrompts, partesDelPrompt, PROMPTS_EDITABLES, validarComponentes, type Componentes, type NombrePrompt } from "./prompts.js";
+export { armarPrompt, COMPONENTES, componentesDeVersion, huellaPrompt, textosEnviables, componentesVigentes, fijarPrompts, partesDelPrompt, PROMPTS_EDITABLES, validarComponentes, type Componentes, type NombrePrompt } from "./prompts.js";
 export type { Prueba } from "./evaluacion/probar.js";
 import { probarBorrador } from "./evaluacion/probar.js";
 import type { Componentes, NombrePrompt } from "./prompts.js";

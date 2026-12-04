@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -29,6 +30,15 @@ describe("el agente corre como servicio aparte y la webapp lo usa por HTTP", () 
     const usos = todos<{ etapa: string; modelo: string }>(db, "SELECT etapa, modelo FROM uso_llm ORDER BY id");
     expect(usos.length).toBeGreaterThanOrEqual(4);
     expect(new Set(usos.map((u) => u.etapa))).toEqual(new Set(["lectura", "equivalencias"]));
+  });
+
+  it("el texto exacto del prompt llega por HTTP y se registra en prompt_enviado (D33)", async () => {
+    const { db } = await montar("SC-001", abrir(":memory:"), crearAgenteRemoto({ url, token: TOKEN }) as never);
+    const huerfanas = todos(db, "SELECT u.id FROM uso_llm u LEFT JOIN prompt_enviado p ON p.huella=u.prompt_huella WHERE p.huella IS NULL");
+    expect(huerfanas).toEqual([]);
+    const filas = todos<{ huella: string; texto: string }>(db, "SELECT huella, texto FROM prompt_enviado");
+    expect(filas).toHaveLength(4);
+    for (const f of filas) expect(createHash("sha256").update(f.texto).digest("hex").slice(0, 12)).toBe(f.huella);
   });
 
   it("sin el token correcto, el agente no atiende", async () => {

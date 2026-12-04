@@ -22,8 +22,10 @@ export interface Llamada {
   cacheEscritura: number | null;
   costoUsd: number | null;
   ms: number;
-  /** SHA-256 recortado de las instrucciones: identifica la versión del prompt. */
+  /** SHA-256 recortado del texto exacto de sistema enviado (`huellaPrompt`). */
   promptHuella: string;
+  /** El texto exacto de sistema enviado, para guardarlo una vez por huella en `prompt_enviado` (D33). */
+  promptTexto?: string;
 }
 
 export interface ConLlamadas<T> { resultado: T; llamadas: Llamada[] }

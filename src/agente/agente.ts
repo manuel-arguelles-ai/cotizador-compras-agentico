@@ -1,6 +1,6 @@
 import type { ZodType } from "zod";
 import { extraerJson, textoDeRespuesta, type Imagen, type Llm } from "./llm.js";
-import { armarPrompt, RECORDATORIO_FIJO, type Componentes } from "./prompts.js";
+import { armarPrompt, armarPromptVision, type Componentes } from "./prompts.js";
 import { ExtraccionSchema, MatchSchema, type Equivalencia, type ItemSolicitado, type LineaCotizada } from "../tipos.js";
 
 /**
@@ -77,8 +77,7 @@ export async function extraerCotizacion(llm: Llm, proveedor: "A" | "B" | "C", te
  */
 export async function extraerCotizacionVision(llm: Llm, proveedor: "A" | "B" | "C", imagenes: Imagen[], prompt?: Componentes): Promise<LineaCotizada[]> {
   if (!llm.completarConImagenes) throw new Error(`El proveedor de modelo «${llm.nombre}» no admite imágenes`);
-  // La nota de imágenes va antes del recordatorio fijo, que siempre cierra el prompt.
-  const sistema = sistemaExtraccion(proveedor, prompt).replace(RECORDATORIO_FIJO, "## Imágenes\nRecibes IMÁGENES del documento. La cita es el texto de la fila tal como se ve en la imagen.\n\n" + RECORDATORIO_FIJO);
+  const sistema = armarPromptVision(prompt, proveedor);
   const usuario = `<cotizacion proveedor="${proveedor}">\n(imágenes adjuntas: ${imagenes.length})\n</cotizacion>`;
   return (
     await conReintento(llm, sistema, usuario, ExtraccionSchema, (v) => {

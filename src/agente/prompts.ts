@@ -8,6 +8,7 @@
  * Orden de armado: lo estable primero (rol, objetivo, contexto, fuente, formato) y lo que más cambia después (pasos,
  * ejemplos, autoverificación), para que el prefijo se repita igual entre llamadas.
  */
+import { createHash } from "node:crypto";
 export type NombrePrompt = "extraccion" | "equivalencias";
 export type ClaveEditable = "rol" | "objetivo" | "contexto" | "pasos" | "ejemplos" | "autoverificacion";
 export type ClaveSistema = "fuente" | "formato" | "delimitadores";
@@ -146,6 +147,35 @@ export function partesDelPrompt(nombre: NombrePrompt, c: Componentes = component
 
 export const armarPrompt = (nombre: NombrePrompt, c?: Componentes, proveedor?: string): string =>
   partesDelPrompt(nombre, c, proveedor).map((p) => (p.clave === "recordatorio" ? p.texto : `## ${p.titulo}\n${p.texto}`)).join("\n\n");
+
+/** Los componentes de una versión guardada. Las anteriores a D32 eran solo el texto de las reglas: se leen como el paso a paso del original. */
+export function componentesDeVersion(nombre: NombrePrompt, texto: string): Componentes {
+  const original = PROMPTS_EDITABLES[nombre].original;
+  try { const c = JSON.parse(texto); if (c && typeof c === "object" && typeof c.pasos === "string") return { ...original, ...c }; } catch { /* versión antigua */ }
+  return { ...original, pasos: texto };
+}
+
+/** Instrucciones de extracción para leer imágenes: la nota de imágenes va antes del recordatorio fijo, que siempre cierra el prompt. */
+export const armarPromptVision = (c?: Componentes, proveedor?: string): string =>
+  armarPrompt("extraccion", c, proveedor).replace(RECORDATORIO_FIJO, "## Imágenes\nRecibes IMÁGENES del documento. La cita es el texto de la fila tal como se ve en la imagen.\n\n" + RECORDATORIO_FIJO);
+
+/**
+ * La única definición de huella de un prompt (D33): SHA-256 del texto exacto de sistema, recortado a 12 caracteres.
+ * La usan la grabadora del agente (cada llamada), el panel y `prompt_version`.
+ */
+export const huellaPrompt = (texto: string): string => createHash("sha256").update(texto).digest("hex").slice(0, 12);
+
+/**
+ * Todos los textos de sistema que unos componentes pueden producir al enviarse: la extracción cambia con la letra del
+ * proveedor y con la nota de imágenes; las equivalencias tienen uno solo. Sirve para saber de qué versión salió un
+ * texto enviado. El primero es el que se muestra como huella de la versión (proveedor A, o equivalencias).
+ */
+export function textosEnviables(nombre: NombrePrompt, c?: Componentes): { etapa: "lectura" | "lectura-vision" | "equivalencias"; texto: string }[] {
+  if (nombre === "equivalencias") return [{ etapa: "equivalencias", texto: armarPrompt("equivalencias", c) }];
+  const letras = ["A", "B", "C"];
+  return [...letras.map((p) => ({ etapa: "lectura" as const, texto: armarPrompt("extraccion", c, p) })),
+    ...letras.map((p) => ({ etapa: "lectura-vision" as const, texto: armarPromptVision(c, p) }))];
+}
 
 /**
  * Valida unos componentes editados. Ningún componente puede abrir o cerrar los delimitadores: se revisa sobre el texto

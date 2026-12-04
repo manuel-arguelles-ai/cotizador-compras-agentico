@@ -1,4 +1,5 @@
-import { ejecutar, todos, type Db } from "../db/db.js";
+import { ejecutar, todos, uno, type Db } from "../db/db.js";
+import { componentesDeVersion, huellaPrompt, PROMPTS_EDITABLES, textosEnviables, type Componentes, type NombrePrompt } from "../agente/index.js";
 import { ErrorDelAgente, type ConLlamadas, type Etapa, type Llamada } from "../agente/puerto.js";
 
 export type { Etapa };
@@ -20,6 +21,45 @@ export function registrarLlamadas(db: Db, ctx: { solicitudId: string; documentoI
     }
   } catch (e) {
     console.warn(`[uso_llm] no se pudo registrar: ${(e as Error).message}`);
+  }
+  registrarPromptsEnviados(db, llamadas);
+}
+
+const nombreDeEtapa = (etapa: Etapa): NombrePrompt => (etapa === "equivalencias" ? "equivalencias" : "extraccion");
+
+/**
+ * De qué salió un texto enviado: la versión recomendada del código o una versión guardada. Se rearman los textos que
+ * cada candidata puede producir (proveedor A, B, C y visión) y se compara la huella. Si varias coinciden, manda la activa.
+ */
+function origenDe(db: Db, etapa: Etapa, huella: string): { origen: "recomendada" | "version" | null; versionId: number | null } {
+  const nombre = nombreDeEtapa(etapa);
+  const activa = uno<{ version_id: number | null }>(db, "SELECT version_id FROM prompt_activo WHERE nombre=?", nombre)?.version_id ?? null;
+  const versiones = todos<{ id: number; texto: string }>(db, "SELECT id, texto FROM prompt_version WHERE nombre=? ORDER BY id DESC", nombre);
+  const candidatas: { versionId: number | null; componentes: Componentes }[] = [
+    ...versiones.filter((v) => v.id === activa), { id: null, texto: null }, ...versiones.filter((v) => v.id !== activa),
+  ].map((v) => ({ versionId: v.id, componentes: v.texto === null ? PROMPTS_EDITABLES[nombre].original : componentesDeVersion(nombre, v.texto) }));
+  for (const c of candidatas) {
+    if (textosEnviables(nombre, c.componentes).some((t) => huellaPrompt(t.texto) === huella)) return { origen: c.versionId === null ? "recomendada" : "version", versionId: c.versionId };
+  }
+  return { origen: null, versionId: null };
+}
+
+/**
+ * Guarda una vez por huella el texto exacto de sistema que se envió (D33), para que toda `uso_llm.prompt_huella` tenga su
+ * texto. Si el texto no corresponde a su huella (un agente remoto que informa mal), no se guarda: la huella manda.
+ */
+function registrarPromptsEnviados(db: Db, llamadas: Llamada[]): void {
+  try {
+    for (const l of llamadas) {
+      if (l.promptTexto === undefined) continue;
+      if (huellaPrompt(l.promptTexto) !== l.promptHuella) { console.warn(`[prompt_enviado] el texto informado no corresponde a su huella ${l.promptHuella}: no se guarda`); continue; }
+      if (uno(db, "SELECT 1 FROM prompt_enviado WHERE huella=?", l.promptHuella)) continue;
+      const o = origenDe(db, l.etapa, l.promptHuella);
+      ejecutar(db, "INSERT OR IGNORE INTO prompt_enviado(huella, etapa, texto, primera_vez, origen, version_id) VALUES (?,?,?,?,?,?)",
+        l.promptHuella, l.etapa, l.promptTexto, new Date().toISOString(), o.origen, o.versionId);
+    }
+  } catch (e) {
+    console.warn(`[prompt_enviado] no se pudo registrar: ${(e as Error).message}`);
   }
 }
 

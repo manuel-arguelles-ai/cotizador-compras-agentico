@@ -1,6 +1,5 @@
-import { createHash } from "node:crypto";
-import { armarPrompt, COMPONENTES, fijarPrompts, partesDelPrompt, PROMPTS_EDITABLES, validarComponentes, type Componentes, type NombrePrompt } from "../agente/index.js";
-import { ejecutar, enTransaccion, todos, uno, type Db } from "../db/db.js";
+import { armarPrompt, COMPONENTES, componentesDeVersion, fijarPrompts, huellaPrompt, textosEnviables, partesDelPrompt, PROMPTS_EDITABLES, validarComponentes, type Componentes, type NombrePrompt } from "../agente/index.js";
+import { ejecutar, enTransaccion, evento, todos, uno, type Db } from "../db/db.js";
 import { esAdmin } from "./comprador.js";
 import { definidaEnEntorno, ponerDesdePanel, ponerLlaveDesdePanel } from "./entorno-panel.js";
 import { llavesDescifradas, LLAVES } from "./llaves.js";
@@ -68,14 +67,12 @@ export interface ListaModelos { clave: "LLM" | "LLM_VISION"; permitidos: string[
 
 const VAR_LLAVE: Record<string, string> = { deepseek: "DEEPSEEK_API_KEY", groq: "GROQ_API_KEY", gemini: "GEMINI_API_KEY" };
 const tieneLlave = (p: string) => Boolean(process.env[VAR_LLAVE[p]!]?.trim());
-const huellaDe = (nombre: NombrePrompt, c: Componentes) => createHash("sha256").update(armarPrompt(nombre, c)).digest("hex").slice(0, 12);
-
-/** Las versiones guardadas antes de D32 eran solo el texto de las reglas: se leen como el paso a paso del original. */
-function componentesDe(nombre: NombrePrompt, texto: string): Componentes {
-  const original = PROMPTS_EDITABLES[nombre].original;
-  try { const c = JSON.parse(texto); if (c && typeof c === "object" && typeof c.pasos === "string") return { ...original, ...c }; } catch { /* versión antigua */ }
-  return { ...original, pasos: texto };
-}
+/**
+ * Huella que se muestra y se guarda en `prompt_version` (D33): la del primer texto que se envía con esos componentes,
+ * es decir, el de equivalencias o el de extracción del proveedor A. Las variantes B, C y visión tienen su propia huella
+ * en `prompt_enviado`, enlazada a la misma versión por `version_id`.
+ */
+const huellaDe = (nombre: NombrePrompt, c: Componentes) => huellaPrompt(textosEnviables(nombre, c)[0]!.texto);
 
 export function listarConfiguracion(db: Db): { parametros: ParametroVisible[]; prompts: PromptVisible[]; modelos: { texto: ListaModelos; vision: ListaModelos }; componentes: typeof COMPONENTES } {
   const guardados = new Map(todos<{ clave: string; valor: string; nombre: string; actualizado_en: string }>(db,
@@ -90,7 +87,7 @@ export function listarConfiguracion(db: Db): { parametros: ParametroVisible[]; p
     const activa = uno<{ version_id: number | null }>(db, "SELECT version_id FROM prompt_activo WHERE nombre=?", nombre);
     const versiones = todos<{ id: number; huella: string; texto: string; nota: string | null; nombre_u: string; creado_en: string }>(db,
       "SELECT v.id, v.huella, v.texto, v.nota, u.nombre nombre_u, v.creado_en FROM prompt_version v JOIN usuario u ON u.id=v.creado_por WHERE v.nombre=? ORDER BY v.id DESC", nombre)
-      .map((v): VersionPrompt => ({ id: v.id, huella: v.huella, componentes: componentesDe(nombre, v.texto), nota: v.nota, creadoPor: v.nombre_u, creadoEn: v.creado_en }));
+      .map((v): VersionPrompt => ({ id: v.id, huella: v.huella, componentes: componentesDeVersion(nombre, v.texto), nota: v.nota, creadoPor: v.nombre_u, creadoEn: v.creado_en }));
     const activaId = activa?.version_id ?? null;
     const p = PROMPTS_EDITABLES[nombre];
     return { nombre, titulo: p.titulo, descripcion: p.descripcion, original: p.original, huellaOriginal: huellaDe(nombre, p.original),
@@ -142,10 +139,12 @@ export function guardarPrompt(db: Db, a: { nombre: NombrePrompt; componentes: un
   if (nota.length > 300) throw new Error("La nota no puede superar 300 caracteres");
   return enTransaccion(db, () => {
     const ahora = new Date().toISOString();
+    const huella = huellaDe(a.nombre, c);
     const r = ejecutar(db, "INSERT INTO prompt_version(nombre, texto, huella, nota, creado_por, creado_en) VALUES (?,?,?,?,?,?)",
-      a.nombre, JSON.stringify(c), huellaDe(a.nombre, c), nota, a.usuarioId, ahora);
+      a.nombre, JSON.stringify(c), huella, nota, a.usuarioId, ahora);
     const id = Number(r.lastInsertRowid);
     ejecutar(db, "INSERT OR REPLACE INTO prompt_activo(nombre, version_id, cambiado_por, cambiado_en) VALUES (?,?,?,?)", a.nombre, id, a.usuarioId, ahora);
+    eventoPrompt(db, a.usuarioId, `guardó la versión #${id} de «${PROMPTS_EDITABLES[a.nombre].titulo}» y quedó activa: «${nota}»`, huella);
     return { id };
   });
 }
@@ -155,8 +154,24 @@ export function activarPrompt(db: Db, a: { nombre: NombrePrompt; versionId: numb
   exigirAdmin(db, a.usuarioId);
   exigirPrompt(a.nombre);
   if (a.versionId !== null && !Number.isInteger(a.versionId)) throw new Error("No existe esa versión de este prompt");
-  if (a.versionId !== null && !uno(db, "SELECT 1 FROM prompt_version WHERE id=? AND nombre=?", a.versionId, a.nombre)) throw new Error("No existe esa versión de este prompt");
-  ejecutar(db, "INSERT OR REPLACE INTO prompt_activo(nombre, version_id, cambiado_por, cambiado_en) VALUES (?,?,?,?)", a.nombre, a.versionId, a.usuarioId, new Date().toISOString());
+  const version = a.versionId === null ? null : uno<{ huella: string }>(db, "SELECT huella FROM prompt_version WHERE id=? AND nombre=?", a.versionId, a.nombre);
+  if (a.versionId !== null && !version) throw new Error("No existe esa versión de este prompt");
+  const titulo = PROMPTS_EDITABLES[a.nombre].titulo;
+  enTransaccion(db, () => {
+    ejecutar(db, "INSERT OR REPLACE INTO prompt_activo(nombre, version_id, cambiado_por, cambiado_en) VALUES (?,?,?,?)", a.nombre, a.versionId, a.usuarioId, new Date().toISOString());
+    if (version) eventoPrompt(db, a.usuarioId, `activó la versión #${a.versionId} de «${titulo}»`, version.huella);
+    else eventoPrompt(db, a.usuarioId, `volvió a la versión recomendada de «${titulo}»`, huellaDe(a.nombre, PROMPTS_EDITABLES[a.nombre].original));
+  });
+}
+
+/**
+ * Los cambios de instrucciones van al historial (D33): `prompt_activo` solo guarda el estado actual, el evento deja
+ * quién cambió qué y cuándo, con la huella de lo que quedó activo. No pertenecen a una solicitud: llevan `SIN_SOLICITUD`.
+ */
+export const SIN_SOLICITUD = "CONFIGURACION";
+function eventoPrompt(db: Db, usuarioId: string, accion: string, huella: string): void {
+  const nombre = uno<{ nombre: string }>(db, "SELECT nombre FROM usuario WHERE id=?", usuarioId)?.nombre ?? usuarioId;
+  evento(db, { solicitud: SIN_SOLICITUD, actor: "persona", usuario: usuarioId, paso: "configuracion", detalle: `${nombre} ${accion} (huella ${huella})`, salida: huella });
 }
 
 /**
@@ -172,6 +187,6 @@ export function aplicarConfiguracion(db: Db): void {
   for (const l of LLAVES) ponerLlaveDesdePanel(l.nombre, llaves.get(l.nombre));
   const activos: Partial<Record<NombrePrompt, Componentes>> = {};
   for (const r of todos<{ nombre: NombrePrompt; texto: string }>(db,
-    "SELECT a.nombre, v.texto FROM prompt_activo a JOIN prompt_version v ON v.id=a.version_id")) activos[r.nombre] = componentesDe(r.nombre, r.texto);
+    "SELECT a.nombre, v.texto FROM prompt_activo a JOIN prompt_version v ON v.id=a.version_id")) activos[r.nombre] = componentesDeVersion(r.nombre, r.texto);
   fijarPrompts(activos);
 }
