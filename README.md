@@ -1,5 +1,7 @@
 # Cotizador de compras agéntico
 
+[![CI](https://github.com/manuel-arguelles-ai/cotizador-compras-agentico/actions/workflows/ci.yml/badge.svg)](https://github.com/manuel-arguelles-ai/cotizador-compras-agentico/actions/workflows/ci.yml)
+
 Prototipo de un sistema de compras con un agente de IA: lee las cotizaciones de varios proveedores, propone qué producto equivale a cuál, calcula la compra de menor costo y prepara las órdenes de compra. **Ninguna orden es final sin la aprobación explícita de una persona.**
 
 Las **33 decisiones** del diseño, cada una con su porqué, están en [`docs/decisiones.md`](docs/decisiones.md).
@@ -41,7 +43,7 @@ GEMINI_API_KEY=...         # imágenes: Gemini y, si falla, la visión de Groq (
 
 El modelo principal siempre tiene respaldo: si DeepSeek falla (sin saldo, caído, cuota), responde Groq, y si Groq también falla, Gemini. La interfaz avisa cuando respondió un respaldo y la traza guarda cuál fue. `LLM` y `LLM_VISION` cambian el orden.
 
-**Panel del administrador** (usuario «Manuel · Admin»):
+**Panel del administrador** (usuario «Admin»):
 - **Dashboard:** autonomía del agente, intervención humana, dudas, respaldos, fallas, tiempos, costo, compras y ahorro del optimizador (D29).
 - **Configuración:** sin tocar código (D30, D31, D32), con cada cambio de instrucciones en el historial (D33).
   - Orden de respaldo y modelo de cada proveedor, umbrales de los avisos.
@@ -78,7 +80,7 @@ npm test                                             # pruebas (no usan red ni m
 
 PDF escaneados e imágenes necesitan `poppler` y `tesseract` (`brew install poppler tesseract tesseract-lang`, o `apt install poppler-utils tesseract-ocr tesseract-ocr-spa`). CSV, TXT y PDF con texto no los necesitan.
 
-## Cómo cubre los seis requisitos del encargo
+## Cómo cubre los seis requisitos del caso
 
 | # | Requisito | Dónde y cómo |
 |---|---|---|
