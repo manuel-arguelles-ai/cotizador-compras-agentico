@@ -20,7 +20,7 @@ AGENTE_TOKEN=<secreto de 24+ caracteres> AGENTE_HOST=0.0.0.0 npm run agente     
 AGENTE_URL=https://<host-del-agente>:8788 AGENTE_TOKEN=<el mismo secreto> npm run servidor   # https obligatorio fuera de esta máquina (AGENTE_PERMITIR_HTTP=1 solo en red privada)
 ```
 
-**Datos.** Los casos de ejemplo son inventados: `data/sc02` (limpieza y cafetería) y `data/sc03` (papelería), y la empresa compradora y los proveedores son ficticios. Para correr un caso propio, copia sus cinco archivos en `data/sc01` (ver [`data/sc01/README.md`](data/sc01/README.md)): esa carpeta no se sube al repositorio y, si tiene archivos, aparece como la solicitud SC-001. No se envía ningún correo real: el «envío» escribe un archivo `.eml` y solo acepta direcciones `*.example.com`.
+**Datos.** Los casos de ejemplo son inventados: `data/sc02` (limpieza y cafetería) y `data/sc03` (papelería), y la empresa compradora y los proveedores son ficticios. Para correr un caso propio, copia sus archivos en `data/sc01`: la solicitud, `proveedores.csv` y una cotización por proveedor, `cotizacion_proveedor_A` a `_D` (de uno a cuatro proveedores; ver [`data/sc01/README.md`](data/sc01/README.md)): esa carpeta no se sube al repositorio y, si tiene archivos, aparece como la solicitud SC-001. No se envía ningún correo real: el «envío» escribe un archivo `.eml` y solo acepta direcciones `*.example.com`.
 
 ## Instalación y uso
 
@@ -122,7 +122,7 @@ La interfaz se probó con tres «jueces de sentido común» (usuarios simulados 
 
 ## Pruebas y evaluación del agente
 
-`npm test` ejecuta 218 pruebas (núcleo, servicios sobre SQLite, formatos, servidor, proveedores del modelo, inyección, agente por HTTP, arquitectura, configuración, llaves cifradas y evaluador) con un modelo falso: no usan red, son rápidas y repetibles. El optimizador se compara con la búsqueda exhaustiva en 300 casos al azar con semilla fija, y los totales del ejemplo sc02 (S/ 2.581,00 sin IGV, S/ 3.045,58 con IGV) se verificaron con una búsqueda exhaustiva independiente.
+`npm test` ejecuta 220 pruebas (núcleo, servicios sobre SQLite, formatos, servidor, proveedores del modelo, inyección, agente por HTTP, arquitectura, configuración, llaves cifradas y evaluador) con un modelo falso: no usan red, son rápidas y repetibles. El optimizador se compara con la búsqueda exhaustiva en 300 casos al azar con semilla fija, y los totales del ejemplo sc02 (S/ 2.581,00 sin IGV, S/ 3.045,58 con IGV) se verificaron con una búsqueda exhaustiva independiente.
 
 `npm run evaluar` mide al **agente real** con un conjunto de referencia: 11 casos de extracción (formatos nuevos, separador de miles, IGV en el pie, conversión de presentaciones, dos inyecciones) y 2 de equivalencias. Reporta aciertos por campo, consistencia entre corridas (pass^k), errores graves de equivalencia y si el agente resistió las inyecciones. El informe queda en `salida/evaluacion.md`.
 
@@ -157,7 +157,8 @@ ORDER BY u.id DESC;
 
 - Stock no declarado = disponible (se avisa en el comparativo). Plazo, forma de pago y vigencia se muestran pero **no** entran en el costo.
 - **Identidad:** el usuario se elige en un selector, así que cualquiera frente al equipo puede actuar como el Jefe; la segregación de funciones vale entre usuarios, no frente a quien controla el equipo. Usuarios de demostración (Ana, analista; Carlos, jefe) sin inicio de sesión real, sin SSO ni MFA y sin umbrales de aprobación por monto: el servidor confía en el usuario que envía el cliente.
-- Precio anómalo: con dos o tres proveedores la mediana es frágil (un solo precio extremo mueve la referencia); por eso la oferta apartada se muestra con su motivo.
+- **Proveedores:** el sistema admite hasta **cuatro** por solicitud, con las letras fijas A, B, C y D (`PROVEEDOR_IDS` en `src/tipos.ts`); una quinta letra exigiría ampliar esa lista. Cada proveedor puede cotizar solo parte de lo pedido.
+- Precio anómalo: con pocos proveedores (dos a cuatro) la mediana es frágil (un solo precio extremo mueve la referencia); por eso la oferta apartada se muestra con su motivo.
 - La programación dinámica es exacta para estos tamaños; con tramos de precio, fletes o mínimos por pedido habría que pasar a programación lineal entera.
 - **Conversión de unidades:** la propone el agente al comparar con lo pedido (p. ej. «fardo de 100 bolsas» = 10 «paquete de 10») y **el código la revisa**: debe salir del texto de la oferta (un número, «docena», o el cociente entre la oferta y lo pedido), y una oferta por peso no cubre unidades; si no, la línea queda dudosa. El comparativo muestra la conversión en cada línea. Lo que la revisión no puede ver (un número del texto bien escrito pero mal elegido) depende de que la persona lo note.
 - **Catálogo de equivalencias:** solo guarda lo que una persona validó (decidió una duda o el Jefe aprobó la orden). Se reutiliza únicamente si el producto pedido coincide **exactamente** en nombre, especificación y unidad, y la línea del proveedor en descripción y presentación (tras normalizar tildes y signos); una variante de redacción vuelve a pasar por el agente. Cada presentación guarda su propio factor, y lo reutilizado vuelve a pasar por la revisión del factor: si no sale del texto de la línea nueva, queda dudoso. Un catálogo maestro de productos con identificador propio queda como hoja de ruta.
