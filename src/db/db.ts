@@ -17,6 +17,7 @@ export function abrir(ruta: string = process.env.DB_PATH ?? "salida/compras.db")
   migrarOrigenCatalogo(db);
   migrarPresentacionCatalogo(db);
   migrarNotaPrompt(db);
+  migrarProveedorEditable(db);
   return db;
 }
 
@@ -63,6 +64,12 @@ function copiarCatalogoConPresentacion(db: Db): void {
 function migrarNotaPrompt(db: Db): void {
   const cols = db.prepare("PRAGMA table_info(prompt_version)").all() as { name: string }[];
   if (cols.length > 0 && !cols.some((c) => c.name === "nota")) db.exec("ALTER TABLE prompt_version ADD COLUMN nota TEXT");
+}
+
+/** El módulo de proveedores marca quién y cuándo editó o creó cada uno; así el arranque no pisa lo editado con los CSV de ejemplo. */
+function migrarProveedorEditable(db: Db): void {
+  const cols = db.prepare("PRAGMA table_info(proveedor)").all() as { name: string }[];
+  if (cols.length > 0 && !cols.some((c) => c.name === "actualizado_en")) db.exec("ALTER TABLE proveedor ADD COLUMN actualizado_en TEXT; ALTER TABLE proveedor ADD COLUMN actualizado_por TEXT");
 }
 
 /** Bases creadas antes del rol «admin» tienen un CHECK que lo rechaza: se reconstruye la tabla `usuario` (procedimiento oficial de SQLite). */

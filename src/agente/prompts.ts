@@ -173,7 +173,7 @@ export const huellaPrompt = (texto: string): string => createHash("sha256").upda
  */
 export function textosEnviables(nombre: NombrePrompt, c?: Componentes): { etapa: "lectura" | "lectura-vision" | "equivalencias"; texto: string }[] {
   if (nombre === "equivalencias") return [{ etapa: "equivalencias", texto: armarPrompt("equivalencias", c) }];
-  const letras: readonly string[] = PROVEEDOR_IDS;
+  const letras = PROVEEDOR_IDS;
   return [...letras.map((p) => ({ etapa: "lectura" as const, texto: armarPrompt("extraccion", c, p) })),
     ...letras.map((p) => ({ etapa: "lectura-vision" as const, texto: armarPromptVision(c, p) }))];
 }

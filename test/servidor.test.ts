@@ -258,3 +258,21 @@ describe("configuración por la interfaz (D30)", () => {
   });
 });
 
+
+describe("módulo de proveedores por la API", () => {
+  it("solo el administrador lista y da de alta; el alta devuelve la lista con la letra nueva", async () => {
+    expect((await get("/api/proveedores?usuario=ana")).estado).toBe(403);
+    expect((await get("/api/proveedores?usuario=manuel")).estado).toBe(200);
+    const datos = { razon_social: "Proveedor API S.A.C.", contacto: "Eva", correo: "ventas@api.example.com", plazo_entrega: "24 horas", forma_pago: "Contado" };
+    expect((await post("/api/proveedores", { ...datos, usuarioId: "ana" })).estado).toBe(403);
+    expect((await post("/api/proveedores", { ...datos, correo: "malo", usuarioId: "manuel" })).estado).toBe(400);
+    const ok = await post("/api/proveedores", { ...datos, usuarioId: "manuel" });
+    expect(ok.estado).toBe(200);
+    const lista = JSON.parse(ok.cuerpo) as { id: string; razon_social: string }[];
+    const nuevo = lista.find((p) => p.razon_social === datos.razon_social)!;
+    expect(nuevo.id).toMatch(/^[A-Z]$/);
+    const ed = await post("/api/proveedores/actualizar", { ...datos, id: nuevo.id, plazo_entrega: "48 horas", usuarioId: "manuel" });
+    expect(ed.estado).toBe(200);
+    expect((JSON.parse(ed.cuerpo) as { id: string; plazo_entrega: string }[]).find((p) => p.id === nuevo.id)!.plazo_entrega).toBe("48 horas");
+  });
+});

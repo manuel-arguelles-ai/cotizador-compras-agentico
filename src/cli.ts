@@ -28,9 +28,9 @@ async function main() {
     sembrar(db, dir, solicitud, caso?.titulo);
     const agente = crearAgente();
     console.log(`Agente: ${agente.nombre}\nCargando y leyendo las cotizaciones…`);
-    const archivos = readdirSync(dir).filter((f) => /^cotizacion_proveedor_[ABCD]\./.test(f)).sort();
-    if (archivos.length === 0) throw new Error(`No hay archivos cotizacion_proveedor_[A|B|C|D].* en ${dir}`);
-    const ids = archivos.map((f) => registrarDocumento(db, { solicitudId: solicitud, proveedorId: f.match(/_([ABCD])\./)![1]!, archivo: f, bytes: readFileSync(join(dir, f)) }).id);
+    const archivos = readdirSync(dir).filter((f) => /^cotizacion_proveedor_[A-Z]\./.test(f)).sort();
+    if (archivos.length === 0) throw new Error(`No hay archivos cotizacion_proveedor_[A-Z].* en ${dir}`);
+    const ids = archivos.map((f) => registrarDocumento(db, { solicitudId: solicitud, proveedorId: f.match(/_([A-Z])\./)![1]!, archivo: f, bytes: readFileSync(join(dir, f)) }).id);
     for (const r of await Promise.all(ids.map((id) => leerDocumento(db, agente, id, { aceptarDiscrepancias: bandera("--aceptar-discrepancias") })))) void r;
     const { deMatriz, deAgente } = await proponerEquivalencias(db, agente, solicitud);
     console.log(`Equivalencias: ${deAgente} propuestas por el agente, ${deMatriz} reutilizadas de la matriz.`);

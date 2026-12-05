@@ -14,12 +14,12 @@ export interface ItemSolicitado {
  * Lo produce el AGENTE (extracción); el código la valida y calcula con ella.
  * Regla: el agente extrae HECHOS (con cita textual), nunca hace aritmética.
  */
-/** Letras de proveedor admitidas: A, B, C y D. */
-export const PROVEEDOR_IDS = ["A", "B", "C", "D"] as const;
-export type ProveedorId = (typeof PROVEEDOR_IDS)[number];
+/** Un proveedor se identifica con una letra mayúscula (A–Z): la usan los archivos `_X.`, los prompts y el código de orden `OC-X`. */
+export const PROVEEDOR_IDS: readonly string[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+export type ProveedorId = string;
 
 export const LineaCotizadaSchema = z.object({
-  proveedor: z.enum(PROVEEDOR_IDS),
+  proveedor: z.string().regex(/^[A-Z]$/),
   descripcion: z.string().min(1).max(300),
   /** Cómo se vende: "unidad", "caja de 10 paquetes", "docena", "saco 25 kg", "kilo"... */
   unidad_venta: z.string().min(1).max(120),

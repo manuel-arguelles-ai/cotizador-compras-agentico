@@ -34,7 +34,9 @@ export function sembrar(db: Db, dir: string, solicitudId = SOLICITUD_DEMO, titul
   if (errores.length) throw new Error(`solicitud_compra.csv no es válida:\n- ${errores.join("\n- ")}`);
   enTransaccion(db, () => {
     for (const p of cargarProveedores(dir)) {
-      ejecutar(db, "INSERT OR REPLACE INTO proveedor(id, razon_social, contacto, correo, plazo_entrega, forma_pago) VALUES (?,?,?,?,?,?)",
+      // Lo creado o editado desde el módulo de proveedores (actualizado_en con valor) no se pisa con los CSV de ejemplo.
+      ejecutar(db, `INSERT INTO proveedor(id, razon_social, contacto, correo, plazo_entrega, forma_pago) VALUES (?,?,?,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET razon_social=excluded.razon_social, contacto=excluded.contacto, correo=excluded.correo, plazo_entrega=excluded.plazo_entrega, forma_pago=excluded.forma_pago WHERE proveedor.actualizado_en IS NULL`,
         p.id, p.razon_social, p.contacto, p.correo, p.plazo_entrega, p.forma_pago);
     }
     // Empresa compradora de ejemplo: todos sus datos son FICTICIOS. El administrador los cambia en «Empresa».

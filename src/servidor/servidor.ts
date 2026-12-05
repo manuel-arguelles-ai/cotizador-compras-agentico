@@ -12,6 +12,7 @@ import { crearSolicitud, sembrarEjemplos, SOLICITUD_DEMO } from "../servicios/ba
 import { listarCatalogo } from "../servicios/catalogo.js";
 import { consumoDe } from "../servicios/uso.js";
 import { esAdmin, guardarComprador, obtenerComprador } from "../servicios/comprador.js";
+import { actualizarProveedor, crearProveedor, listarProveedores } from "../servicios/proveedores.js";
 import { calcularDashboard } from "../servicios/metricas.js";
 import { activarPrompt, aplicarConfiguracion, guardarParametro, guardarPrompt, listarConfiguracion, vistaPreviaPrompt } from "../servicios/configuracion.js";
 import { guardarLlave, listarLlaves } from "../servicios/llaves.js";
@@ -144,6 +145,7 @@ export function crearServidor(op: OpcionesServidor): { server: Server; token: st
     if (metodo === "GET") {
       if (ruta === "/api/solicitudes") return json(res, 200, listarSolicitudes(op.db));
       if (ruta === "/api/catalogo") return json(res, 200, listarCatalogo(op.db));
+      if (ruta === "/api/proveedores") { if (!esAdmin(op.db, url.searchParams.get("usuario") ?? "")) throw new ErrorHttp(403, "Solo el administrador puede ver los proveedores"); return json(res, 200, listarProveedores(op.db)); }
       if (ruta === "/api/comprador") { if (!esAdmin(op.db, url.searchParams.get("usuario") ?? "")) throw new ErrorHttp(403, "Solo el administrador puede ver los datos de la empresa"); return json(res, 200, obtenerComprador(op.db)); }
       if (ruta === "/api/configuracion") { if (!esAdmin(op.db, url.searchParams.get("usuario") ?? "")) throw new ErrorHttp(403, "Solo el administrador puede ver la configuración"); return json(res, 200, configuracionVisible()); }
       if (ruta === "/api/dashboard") { if (!esAdmin(op.db, url.searchParams.get("usuario") ?? "")) throw new ErrorHttp(403, "Solo el administrador puede ver el dashboard"); return json(res, 200, calcularDashboard(op.db)); }
@@ -195,6 +197,15 @@ export function crearServidor(op: OpcionesServidor): { server: Server; token: st
         items: items.map((x: Record<string, unknown>) => ({ producto: String(x.producto ?? ""), especificacion: String(x.especificacion ?? ""), cantidad: Number(x.cantidad), unidad: String(x.unidad ?? "") })),
       });
       return json(res, 200, { id });
+    }
+    if (ruta === "/api/proveedores" || ruta === "/api/proveedores/actualizar") {
+      const c = (k: string) => (typeof cuerpo[k] === "string" ? (cuerpo[k] as string) : "");
+      const datos = { razon_social: c("razon_social"), contacto: c("contacto"), correo: c("correo"), plazo_entrega: c("plazo_entrega"), forma_pago: c("forma_pago") };
+      try {
+        if (ruta === "/api/proveedores") crearProveedor(op.db, datos, txt(cuerpo.usuarioId, "usuarioId"));
+        else actualizarProveedor(op.db, txt(cuerpo.id, "id"), datos, txt(cuerpo.usuarioId, "usuarioId"));
+      } catch (e) { if (e instanceof ErrorHttp) throw e; throw new ErrorHttp(/administrador/.test((e as Error).message) ? 403 : 400, (e as Error).message); }
+      return json(res, 200, listarProveedores(op.db));
     }
     if (ruta === "/api/comprador") {
       const c = (k: string) => (typeof cuerpo[k] === "string" ? (cuerpo[k] as string) : "");
@@ -253,8 +264,8 @@ export function crearServidor(op: OpcionesServidor): { server: Server; token: st
     if (ruta === "/api/ejemplo") {
       const dirEjemplo = ejemplos.get(solicitudId);
       if (!dirEjemplo) throw new ErrorHttp(400, "Esta solicitud no tiene archivos de ejemplo");
-      for (const f of readdirSync(dirEjemplo).filter((x) => /^cotizacion_proveedor_[ABCD]\./.test(x)).sort()) {
-        registrarDocumento(op.db, { solicitudId, proveedorId: f.match(/_([ABCD])\./)![1]!, archivo: f, bytes: readFileSync(join(dirEjemplo, f)), canal: "ejemplo" });
+      for (const f of readdirSync(dirEjemplo).filter((x) => /^cotizacion_proveedor_[A-Z]\./.test(x)).sort()) {
+        registrarDocumento(op.db, { solicitudId, proveedorId: f.match(/_([A-Z])\./)![1]!, archivo: f, bytes: readFileSync(join(dirEjemplo, f)), canal: "ejemplo" });
       }
       return json(res, 200, { ok: true });
     }

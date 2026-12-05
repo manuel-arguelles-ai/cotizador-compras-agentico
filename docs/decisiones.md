@@ -38,6 +38,7 @@ Cada decisión dice qué hice y por qué. Los comentarios del código las citan 
 | [D32](#d32--instrucciones-del-asistente-en-9-componentes) | Las instrucciones del asistente se editan por componentes, con nota obligatoria y probadas antes de activarse |
 | [D33](#d33--trazabilidad-de-prompts) | Cada llamada al modelo queda unida al texto exacto de sus instrucciones, y cada cambio de instrucciones queda en el historial |
 | [D34](#d34--reutilización-del-catálogo-entre-proveedores-y-sin-bm25) | Pendiente: reutilizar texto idéntico entre proveedores solo con unidad y números exactos. BM25 descartado |
+| [D35](#d35--módulo-de-proveedores) | Los proveedores se dan de alta y se editan desde el panel del admin, con letra automática A–Z que no cambia |
 
 ## D01 · Lenguaje y forma
 
@@ -206,3 +207,13 @@ Con una huella sola no basta: si no está el texto, no se puede saber qué se le
 - **Se mantiene (D20):** primero texto exacto contra texto exacto y solo lo que no coincide pasa al modelo. La llave del catálogo incluye al proveedor.
 - **Descartado: búsqueda por BM25 (u otra similitud de texto) para reutilizar o decidir equivalencias.** Mide solapamiento de palabras, y aquí lo que separa un equivalente de uno que no lo es son pocas palabras o números: 70 g y 75 g, «permanente» y «borrable», «caja de 10» y «paquete». Un falso positivo se convertiría en una compra equivocada. Además, con un catálogo de decenas de entradas sus estadísticas no sirven.
 - **Pendiente (decidir cuando el catálogo crezca):** reutilizar una entrada de **otro proveedor** si la descripción normalizada, la unidad de venta y todos los números coinciden exactamente, marcándola en pantalla como «reutilizada de otro proveedor». Riesgo: dos proveedores pueden usar las mismas palabras para productos distintos. Antes de activarlo habría que agregar casos adversos a `npm run evaluar` y medir cuántas llamadas ahorra; el dashboard debería mostrar cuántas líneas se resuelven por catálogo y cuántas por modelo.
+
+## D35 · Módulo de proveedores
+
+Antes los proveedores salían solo del `proveedores.csv` de cada caso y el sistema asumía tres. Ahora el administrador los da de alta y los edita desde el menú **Proveedores**, sin tocar archivos.
+- **Identificador:** una letra mayúscula (A–Z), asignada sola con la primera libre, hasta 26. No se puede elegir ni cambiar: la usan el código de orden `OC-X`, el catálogo de equivalencias, los archivos `_X.` y los prompts de lectura. Sigue siendo la única forma en que el agente conoce al proveedor (nunca ve su nombre).
+- **Quién:** solo el administrador (igual que Empresa, D30 y D31); se vuelve a comprobar en el servidor. Quedan quién y cuándo lo tocó por última vez.
+- **Validaciones:** razón social obligatoria y sin repetir (sin distinguir mayúsculas), correo con forma válida, plazo en un formato que el desempate por plazo entienda («48 horas», «3 días», «Inmediato»). La regla de seguridad de que solo se escriben correos `.example.com` sigue intacta: con otro dominio el proveedor se guarda, pero no se pueden aprobar sus órdenes.
+- **Sin baja:** un proveedor con archivos, órdenes o catálogo no se borra (esas tablas son de solo agregado, D-19), y quitarlo del medio rompería el historial. Si algún día hace falta, se haría como «inactivo».
+- **Los CSV de ejemplo no pisan lo editado:** al arrancar, un proveedor creado o editado en el módulo conserva sus datos; los que nunca se tocaron siguen sincronizándose con el CSV del caso.
+- **Editar no rompe aprobaciones:** la huella de una orden depende del proveedor por su letra y de los importes, no de su nombre ni de su correo.

@@ -16,7 +16,7 @@ export function llmGuionado() {
     /** La visión devuelve lo mismo que el texto, salvo que una prueba la reemplace. */
     async completarConImagenes(sistema: string, usuario: string, _imagenes: unknown[]): Promise<string> { r.lecturasVision++; return r.completar(sistema, usuario); },
     async completar(_s: string, usuario: string): Promise<string> {
-      const m = usuario.match(/<cotizacion proveedor="([ABCD])">/);
+      const m = usuario.match(/<cotizacion proveedor="([A-Z])">/);
       if (m) { r.extracciones++; return JSON.stringify({ lineas: lineas.filter((l) => l.proveedor === m[1]) }); }
       const pedidas = JSON.parse(usuario.split("<cotizacion>\n")[1]!.split("\n</cotizacion>")[0]!) as { indice_linea: number; proveedor: string; descripcion: string }[];
       r.lineasConsultadas += pedidas.length;

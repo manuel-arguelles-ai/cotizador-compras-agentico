@@ -10,7 +10,7 @@ function oraculo(alterar: { extraccion?: (caso: string, lineas: Record<string, u
   return {
     nombre: "oraculo",
     async completar(_s, usuario) {
-      const m = usuario.match(/<cotizacion proveedor="([ABCD])">\n([\s\S]*)\n<\/cotizacion>/);
+      const m = usuario.match(/<cotizacion proveedor="([A-Z])">\n([\s\S]*)\n<\/cotizacion>/);
       if (m && !usuario.startsWith("Solicitud:")) {
         const caso = extraccion.find((c) => c.texto === m[2])!;
         let lineas = caso.esperado.map((e) => ({ proveedor: m[1], descripcion: e.descripcion, unidad_venta: e.unidad_venta, unidades_base_por_unidad_venta: e.unidades_base, precio_publicado: e.precio, precio_incluye_igv: e.incluye_igv, stock: e.stock, vigencia: e.vigencia ?? null, cita: e.cita }));

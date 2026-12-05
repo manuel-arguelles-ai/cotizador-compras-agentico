@@ -19,7 +19,8 @@ CREATE TABLE IF NOT EXISTS usuario (
 );
 CREATE TABLE IF NOT EXISTS proveedor (
   id TEXT PRIMARY KEY, razon_social TEXT NOT NULL, contacto TEXT NOT NULL,
-  correo TEXT NOT NULL, plazo_entrega TEXT NOT NULL, forma_pago TEXT NOT NULL
+  correo TEXT NOT NULL, plazo_entrega TEXT NOT NULL, forma_pago TEXT NOT NULL,
+  actualizado_en TEXT, actualizado_por TEXT
 );
 CREATE TABLE IF NOT EXISTS solicitud (
   id TEXT PRIMARY KEY, titulo TEXT NOT NULL, creada_en TEXT NOT NULL

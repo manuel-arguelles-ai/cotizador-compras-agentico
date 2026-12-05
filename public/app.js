@@ -113,6 +113,23 @@ function vistaEmpresa() {
       <div class="fila"><button class="btn p" data-act="guardar-empresa">Guardar datos</button>${S.empresaMsg ? `<span class="mut">${esc(S.empresaMsg)}</span>` : ""}${C.actualizadoPor ? `<span class="mut">Última actualización: ${esc(C.actualizadoPor)}, ${esc(fecha(C.actualizadoEn))} ${esc(hora(C.actualizadoEn))}</span>` : ""}</div></div>`;
 }
 
+const CAMPOS_PROV = [["razon_social", "Razón social", "Distribuidora Andina S.A.C.", true], ["contacto", "Contacto", "Nombre y apellido"], ["correo", "Correo", "ventas@proveedor.com", true], ["plazo_entrega", "Plazo de entrega", "48 horas"], ["forma_pago", "Forma de pago", "Crédito 15 días"]];
+/** «Proveedores»: alta y edición. La letra (A, B, C…) se asigna sola y no cambia: las órdenes, el catálogo y los archivos ya la usan. */
+function vistaProveedores() {
+  if (!esAdmin()) return '<div class="vacio">Esta sección es solo para el administrador.</div>';
+  const P = S.proveedores;
+  if (!P) return '<div class="vacio">Cargando…</div>';
+  const F = S.provForm, edit = F.id !== null;
+  const lista = P.length ? sc(`<table><tr><th>Letra</th><th>Proveedor</th><th>Contacto · correo</th><th>Plazo</th><th>Pago</th><th class="num">Archivos</th><th class="num">Órdenes</th><th></th></tr>${P.map((p) => `<tr><td data-l="Letra"><b>${esc(p.id)}</b></td><td data-l="Proveedor">${esc(p.razon_social)}</td><td data-l="Contacto · correo">${esc([p.contacto, p.correo].filter(Boolean).join(" · "))}</td><td data-l="Plazo">${esc(p.plazo_entrega || "—")}</td><td data-l="Pago">${esc(p.forma_pago || "—")}</td><td class="num" data-l="Archivos">${p.documentos}</td><td class="num" data-l="Órdenes">${p.ordenes}</td><td><button class="btn sm" data-act="editar-prov" data-id="${esc(p.id)}">Editar</button></td></tr>`).join("")}</table>`) : '<div class="vacio">Aún no hay proveedores.</div>';
+  return `<h3>Proveedores</h3><p class="mut">Los proveedores a los que pides cotización. Al dar de alta uno nuevo se le asigna la siguiente letra libre y ya puedes subir sus cotizaciones en cualquier solicitud. La letra no se puede cambiar.</p>
+    ${lista}
+    <h4>${edit ? `Editar proveedor ${esc(F.id)}` : "Nuevo proveedor"}</h4>
+    <div class="form">${CAMPOS_PROV.map(([k, n, ej, req]) => `<label class="campo" for="prov-${k}">${n}${req ? " *" : ""}</label><input type="text" id="prov-${k}" data-form="prov" data-c="${k}" value="${esc(F[k])}" placeholder="Ej.: ${esc(ej)}" maxlength="120">`).join("")}
+      <p class="mut">El plazo se usa para desempatar entre proveedores con el mismo costo: escríbelo como «48 horas», «3 días» o «Inmediato». El sistema solo escribe correos de prueba (<b>.example.com</b>): con otro dominio puedes guardar el proveedor, pero no aprobar sus órdenes.</p>
+      <div class="fila"><button class="btn p" data-act="guardar-prov">${edit ? "Guardar cambios" : "Agregar proveedor"}</button>${edit ? '<button class="btn" data-act="nuevo-prov">Cancelar</button>' : ""}${S.provMsg ? `<span class="mut">${esc(S.provMsg)}</span>` : ""}</div></div>`;
+}
+
+const provVacio = () => ({ id: null, razon_social: "", contacto: "", correo: "", plazo_entrega: "", forma_pago: "" });
 function vistaDashboard() {
   if (!esAdmin()) return '<div class="vacio">Esta sección es solo para el administrador.</div>';
   const D = S.dashboard;
@@ -569,13 +586,13 @@ function render() {
   $("cuerpo").classList.toggle("solo", !detalle);
   for (const id of ["stepper", "tabs", "lado", "volver"]) $(id).hidden = !detalle;
   $("paso").hidden = !detalle;
-  $("titulo").textContent = detalle ? `${E.solicitud.id} · ${E.solicitud.titulo}` : S.vista === "nueva" ? "Nueva solicitud" : S.vista === "empresa" ? "Empresa" : S.vista === "dashboard" ? "Dashboard" : S.vista === "configuracion" ? "Configuración" : S.vista === "catalogo" ? "Catálogo de equivalencias" : "Solicitudes de compra";
+  $("titulo").textContent = detalle ? `${E.solicitud.id} · ${E.solicitud.titulo}` : S.vista === "nueva" ? "Nueva solicitud" : S.vista === "empresa" ? "Empresa" : S.vista === "proveedores" ? "Proveedores" : S.vista === "dashboard" ? "Dashboard" : S.vista === "configuracion" ? "Configuración" : S.vista === "catalogo" ? "Catálogo de equivalencias" : "Solicitudes de compra";
   $("error").innerHTML = S.error ? `<div class="err">${esc(S.error)}</div>` : "";
-  $("menu").innerHTML = (esAdmin() ? `<a class="it ${S.vista === "dashboard" ? "on" : ""}" data-act="dashboard"><span>Dashboard</span></a><a class="it ${S.vista === "configuracion" ? "on" : ""}" data-act="configuracion"><span>Configuración</span></a><a class="it ${S.vista === "empresa" ? "on" : ""}" data-act="empresa"><span>Empresa</span></a>` : "") + `<a class="it ${S.vista === "lista" || S.vista === "detalle" ? "on" : ""}" data-act="lista"><span>Solicitudes</span><small>${S.lista.length || ""}</small></a><a class="it nuevo ${S.vista === "nueva" ? "on" : ""}" data-act="nueva"><span>＋ Nueva solicitud</span></a><a class="it ${S.vista === "catalogo" ? "on" : ""}" data-act="catalogo"><span>Catálogo</span></a>`;
+  $("menu").innerHTML = (esAdmin() ? `<a class="it ${S.vista === "dashboard" ? "on" : ""}" data-act="dashboard"><span>Dashboard</span></a><a class="it ${S.vista === "configuracion" ? "on" : ""}" data-act="configuracion"><span>Configuración</span></a><a class="it ${S.vista === "empresa" ? "on" : ""}" data-act="empresa"><span>Empresa</span></a><a class="it ${S.vista === "proveedores" ? "on" : ""}" data-act="proveedores"><span>Proveedores</span></a>` : "") + `<a class="it ${S.vista === "lista" || S.vista === "detalle" ? "on" : ""}" data-act="lista"><span>Solicitudes</span><small>${S.lista.length || ""}</small></a><a class="it nuevo ${S.vista === "nueva" ? "on" : ""}" data-act="nueva"><span>＋ Nueva solicitud</span></a><a class="it ${S.vista === "catalogo" ? "on" : ""}" data-act="catalogo"><span>Catálogo</span></a>`;
   const usuarios = E ? E.usuarios : USUARIOS_INICIALES;
   $("usr").innerHTML = usuarios.map((u) => `<option value="${esc(u.id)}" ${u.id === S.user ? "selected" : ""}>${esc(u.nombre)} · ${esc(u.rol === "jefe" ? "Jefe de compras" : u.rol === "admin" ? "Admin" : "Analista de compras")}</option>`).join("");
 
-  if (!detalle) { $("estado").innerHTML = ""; $("pane").innerHTML = S.vista === "nueva" ? vistaNueva() : S.vista === "empresa" ? vistaEmpresa() : S.vista === "dashboard" ? vistaDashboard() : S.vista === "configuracion" ? vistaConfiguracion() : S.vista === "catalogo" ? vistaCatalogo() : vistaLista(); return; }
+  if (!detalle) { $("estado").innerHTML = ""; $("pane").innerHTML = S.vista === "nueva" ? vistaNueva() : S.vista === "empresa" ? vistaEmpresa() : S.vista === "proveedores" ? vistaProveedores() : S.vista === "dashboard" ? vistaDashboard() : S.vista === "configuracion" ? vistaConfiguracion() : S.vista === "catalogo" ? vistaCatalogo() : vistaLista(); return; }
 
   if (S.tab === "consumo" && !esAdmin()) S.tab = "resumen"; // el consumo es solo del administrador
   const ords = E.estado.ordenes;
@@ -674,6 +691,10 @@ const ACCIONES = {
   "ver-diff": (d) => { const P = promptDe(d.nombre); const v = d.id ? P.versiones.find((x) => x.id === Number(d.id)) : null; cfgEstado().diff = { nombre: d.nombre, comps: v ? v.componentes : P.original, titulo: `Qué cambia de la activa a ${v ? "la versión #" + v.id : "la recomendada"}` }; render(); },
   "cerrar-diff": () => { cfgEstado().diff = null; render(); },
   catalogo: async () => { S.vista = "catalogo"; S.sid = null; E = null; S.error = ""; S.catalogo = null; render(); try { S.catalogo = await api("/api/catalogo"); } catch (e) { S.error = e.message; } render(); },
+  proveedores: async () => { if (!esAdmin()) return; S.vista = "proveedores"; S.sid = null; E = null; S.error = ""; S.provMsg = ""; S.provForm = provVacio(); S.proveedores = null; render(); try { S.proveedores = await api("/api/proveedores?usuario=" + encodeURIComponent(S.user)); } catch (e) { S.error = e.message; } render(); },
+  "editar-prov": (d) => { const p = S.proveedores.find((x) => x.id === d.id); if (!p) return; S.provForm = { id: p.id, razon_social: p.razon_social, contacto: p.contacto, correo: p.correo, plazo_entrega: p.plazo_entrega, forma_pago: p.forma_pago }; S.provMsg = ""; S.error = ""; render(); },
+  "nuevo-prov": () => { S.provForm = provVacio(); S.provMsg = ""; S.error = ""; render(); },
+  "guardar-prov": async () => { S.error = ""; S.provMsg = ""; const F = S.provForm, edit = F.id !== null; try { S.proveedores = await api(edit ? "/api/proveedores/actualizar" : "/api/proveedores", { ...F, usuarioId: S.user }); S.provMsg = edit ? `✓ Proveedor ${F.id} actualizado.` : "✓ Proveedor agregado: ya puedes subir sus cotizaciones."; S.provForm = provVacio(); if (E) E = null; } catch (e) { S.error = e.message; } render(); },
   "guardar-empresa": async () => { S.error = ""; S.empresaMsg = ""; try { S.empresa = await api("/api/comprador", { ...S.empresa, usuarioId: S.user }); S.empresaMsg = "✓ Guardado."; } catch (e) { S.error = e.message; } render(); },
   nueva: () => { S.vista = "nueva"; S.error = ""; S.form = { titulo: "", items: [filaVacia()] }; render(); },
   abrir: (d) => abrir(d.id),
@@ -769,7 +790,7 @@ document.addEventListener("change", (e) => {
   const t = e.target, k = t.dataset && t.dataset.chg;
   if (k === "usuario" || t.id === "usr") {
     S.user = t.value;
-    if (["empresa", "dashboard", "configuracion"].includes(S.vista) && !esAdmin()) { ACCIONES.lista(); return; }
+    if (["empresa", "proveedores", "dashboard", "configuracion"].includes(S.vista) && !esAdmin()) { ACCIONES.lista(); return; }
     if (S.tab === "consumo" && !esAdmin()) S.tab = "resumen"; // el consumo es solo del administrador
     render();
   }
@@ -802,6 +823,7 @@ document.addEventListener("input", (e) => {
   }
   else if (d.form === "nota") cfgEstado().nota[d.nombre] = t.value;
   else if (d.form === "par") { const fila = t.closest(".pfila"); fila.querySelector(".pacc").hidden = t.value === d.orig; cfgEstado().ok = {}; }
+  else if (d.form === "prov") { S.provForm[d.c] = t.value; S.provMsg = ""; }
   else if (d.form === "comp") { S.empresa[d.c] = t.value; S.empresaMsg = ""; }
 });
 document.addEventListener("toggle", (e) => { const d = e.target.dataset && e.target.dataset.comp; if (d) cfgEstado().abiertos[d] = e.target.open; }, true);

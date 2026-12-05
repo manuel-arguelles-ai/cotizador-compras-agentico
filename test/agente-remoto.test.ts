@@ -53,7 +53,7 @@ describe("el agente corre como servicio aparte y la webapp lo usa por HTTP", () 
 
   it("un pedido que no cumple el contrato se rechaza sin llamar al modelo", async () => {
     const antes = modelo.extracciones;
-    const r = await fetch(`${url}/leer-texto`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${TOKEN}` }, body: JSON.stringify({ proveedor: "Z", texto: "x" }) });
+    const r = await fetch(`${url}/leer-texto`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${TOKEN}` }, body: JSON.stringify({ proveedor: "z1", texto: "x" }) });
     expect(r.status).toBe(400);
     expect(modelo.extracciones).toBe(antes);
   });
