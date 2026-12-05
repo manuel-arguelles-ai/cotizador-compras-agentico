@@ -37,6 +37,7 @@ Cada decisión dice qué hice y por qué. Los comentarios del código las citan 
 | [D31](#d31--llaves-cifradas-desde-el-panel) | Las llaves de los modelos se cargan desde el panel, cifradas y sin volver a mostrarse |
 | [D32](#d32--instrucciones-del-asistente-en-9-componentes) | Las instrucciones del asistente se editan por componentes, con nota obligatoria y probadas antes de activarse |
 | [D33](#d33--trazabilidad-de-prompts) | Cada llamada al modelo queda unida al texto exacto de sus instrucciones, y cada cambio de instrucciones queda en el historial |
+| [D34](#d34--reutilización-del-catálogo-entre-proveedores-y-sin-bm25) | Pendiente: reutilizar texto idéntico entre proveedores solo con unidad y números exactos. BM25 descartado |
 
 ## D01 · Lenguaje y forma
 
@@ -197,3 +198,11 @@ Con una huella sola no basta: si no está el texto, no se puede saber qué se le
 - **De dónde salió:** al guardar un texto se reconoce si viene de la versión recomendada del código o de una versión guardada. Si el agente corre en otra máquina con otras instrucciones (D27), el texto se guarda igual, sin origen.
 - **Agente remoto:** el texto viaja con cada llamada, con un tope de largo, y la webapp lo valida otra vez. Si el texto no corresponde a su huella, no se guarda; la llamada sí queda en `uso_llm`.
 - **Cambios en el historial:** guardar una versión, activar otra o volver a la recomendada deja un evento con quién lo hizo, qué prompt, qué versión y su huella. `prompt_activo` solo dice qué rige hoy; el historial dice desde cuándo.
+
+## D34 · Reutilización del catálogo entre proveedores y sin BM25
+
+**Estado:** una parte descartada y otra pendiente; no hay cambios de código.
+
+- **Se mantiene (D20):** primero texto exacto contra texto exacto y solo lo que no coincide pasa al modelo. La llave del catálogo incluye al proveedor.
+- **Descartado: búsqueda por BM25 (u otra similitud de texto) para reutilizar o decidir equivalencias.** Mide solapamiento de palabras, y aquí lo que separa un equivalente de uno que no lo es son pocas palabras o números: 70 g y 75 g, «permanente» y «borrable», «caja de 10» y «paquete». Un falso positivo se convertiría en una compra equivocada. Además, con un catálogo de decenas de entradas sus estadísticas no sirven.
+- **Pendiente (decidir cuando el catálogo crezca):** reutilizar una entrada de **otro proveedor** si la descripción normalizada, la unidad de venta y todos los números coinciden exactamente, marcándola en pantalla como «reutilizada de otro proveedor». Riesgo: dos proveedores pueden usar las mismas palabras para productos distintos. Antes de activarlo habría que agregar casos adversos a `npm run evaluar` y medir cuántas llamadas ahorra; el dashboard debería mostrar cuántas líneas se resuelven por catálogo y cuántas por modelo.
